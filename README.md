@@ -37,7 +37,7 @@ An omitted declaration is assumed to need API 1, with an installation/download
 warning; explicit local `mods` entries
 can carry the same field. Update the core and shim together; Roadwarden also
 checks at startup.
-A declared minimum of 1 remains compatible with API 2; this is not an exact-version pin.
+The declaration is a minimum, not an exact-version pin: a later shim API still accepts it.
 
 Alternatively, use the core's `fetch-mods` command with an HTTPS URL for
 `manifest.json`, a trusted manifest SHA-256, and a new output directory.
@@ -46,8 +46,14 @@ snapshots include it as well as the adapters. Use immutable commit URLs.
 
 Adapter files use LF line endings on every platform: `.gitattributes` preserves
 the exact bytes covered by the manifest hashes. After changing an adapter,
-update its SHA-256 in every matching manifest entry and run
-`python -m unittest discover -s tests` before committing.
+update its SHA-256 in every matching manifest entry and run the tests before
+committing. They need pytest and Hypothesis, and a vnflight core checkout for
+the paired contracts (without one, those tests skip):
+
+```bash
+python -m pip install pytest "hypothesis>=6,<7"
+VNFLIGHT_CORE_TEST_ROOT=/path/to/vnflight python -m pytest tests
+```
 
 Adapters are catalogued one folder per game id, each folder with its own
 README saying what the adapter provides and which engine versions it was
