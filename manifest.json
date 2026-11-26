@@ -1,0 +1,96 @@
+{
+  "manifest_version": 1,
+  "license": {
+    "file": "LICENSE",
+    "sha256": "453b47b2b214ff0cb4896bb89171a7b1ee250164f6725d3be55e443d524d16aa"
+  },
+  "games": {
+    "echoes_of_tomorrow": {
+      "name": "Echoes of Tomorrow",
+      "mods": [
+        {
+          "file": "echoes_of_tomorrow/echoes_of_tomorrow.rpy",
+          "target": "vnf_inventory_stats.rpy",
+          "sha256": "2b3eb003c360a0d317d90ca63bc1f4e4833c940345dbdaf767560dd064ed392c",
+          "requires_shim_api": 1
+        },
+        {
+          "file": "echoes_of_tomorrow/echoes_progress.rpy",
+          "target": "vnf_echoes_progress.rpy",
+          "sha256": "6133a083752e4de4b1dfc309cff9a9bbacf1324daf409bf05a4276e15f437686",
+          "requires_shim_api": 1,
+          "provides_ending_events": true
+        }
+      ]
+    },
+    "echoes_of_tomorrow_r7": {
+      "name": "Echoes of Tomorrow (Ren'Py 7.5.2)",
+      "mods": [
+        {
+          "file": "echoes_of_tomorrow/echoes_of_tomorrow.rpy",
+          "target": "vnf_inventory_stats.rpy",
+          "sha256": "2b3eb003c360a0d317d90ca63bc1f4e4833c940345dbdaf767560dd064ed392c",
+          "requires_shim_api": 1
+        },
+        {
+          "file": "echoes_of_tomorrow/echoes_progress.rpy",
+          "target": "vnf_echoes_progress.rpy",
+          "sha256": "6133a083752e4de4b1dfc309cff9a9bbacf1324daf409bf05a4276e15f437686",
+          "requires_shim_api": 1,
+          "provides_ending_events": true
+        }
+      ]
+    },
+    "long_live_the_queen": {
+      "name": "Long Live the Queen",
+      "mods": [
+        {
+          "file": "long_live_the_queen/long_live_the_queen.rpy",
+          "target": "vnf_long_live_the_queen.rpy",
+          "sha256": "a8678a116f840bd03fc2f99f4ba671b8ddbc32d083b6420215107f7c04525005",
+          "requires_shim_api": 1
+        }
+      ]
+    },
+    "mystic_cafe": {
+      "name": "Mystic Café",
+      "mods": [
+        {
+          "file": "mystic_cafe/mystic_cafe.rpy",
+          "target": "vnf_progress.rpy",
+          "sha256": "af9308706bf3d95334ecafb0b7c2251b7cb0b1a1a83b1dcefcd1e8ed16220986",
+          "requires_shim_api": 1,
+          "provides_ending_events": true
+        }
+      ]
+    },
+    "roadwarden": {
+      "name": "Roadwarden",
+      "mods": [
+        {
+          "file": "roadwarden/roadwarden.rpy",
+          "requires_shim_api": 1,
+          "target": "vnf_inventory_stats.rpy",
+          "sha256": "1080a01b75d9a8a93b8d84cb2a748c82e4be7724506be6159b8b6c9e7a3adf33"
+        },
+        {
+          "file": "roadwarden/roadwarden_progress.rpy",
+          "target": "vnf_roadwarden_progress.rpy",
+          "sha256": "4c8fe9c36bfa43c249446fe4772345aa73a4a00f4635d0a79f0bb2d91f3ac10d",
+          "requires_shim_api": 1
+        }
+      ]
+    },
+    "slay_the_princess": {
+      "name": "Slay the Princess",
+      "mods": [
+        {
+          "file": "slay_the_princess/slay_the_princess.rpy",
+          "target": "vnf_slay_the_princess.rpy",
+          "sha256": "8dabd6051cfaa22ec4a655fef04f21ebe14c784287d22f24440e6c6d01a0b7c9",
+          "requires_shim_api": 1
+        }
+      ]
+    }
+  }
+}

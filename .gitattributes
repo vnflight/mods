@@ -1,0 +1,8 @@
+# Manifest hashes cover exact bytes, independent of checkout platform.
+*.rpy text eol=lf
+*.json text eol=lf
+LICENSE text eol=lf
+
+# Private observation records stay out of the public archive.
+roadwarden/OBSERVATION_EVIDENCE.md export-ignore
+tests/*_evidence_*.json export-ignore
