@@ -1,6 +1,7 @@
 """Run with python -m unittest discover -s tests."""
 import hashlib
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -13,13 +14,18 @@ class ManifestTests(unittest.TestCase):
         manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
         adapter = next(mod for mod in manifest["games"]["roadwarden"]["mods"]
                        if mod["file"] == "roadwarden/roadwarden.rpy")
-        self.assertEqual(adapter["requires_shim_api"], 1)
-        self.assertTrue(all(mod["requires_shim_api"] == 1
+        # API 3 added info blocks (API 2 collapse=), which Roadwarden uses.
+        self.assertEqual(adapter["requires_shim_api"], 3)
+        self.assertTrue(all(mod["requires_shim_api"] == 3
                             for mod in manifest["games"]["roadwarden"]["mods"]))
+        guard = re.compile(r'_vnf_require_shim_api", lambda \*args: False\)\((\d+),')
         for entry in manifest["games"].values():
             for mod in entry["mods"]:
                 self.assertIs(type(mod["requires_shim_api"]), int)
-                self.assertEqual(mod["requires_shim_api"], 1)
+                required = {int(n) for n in guard.findall((ROOT / mod["file"]).read_text(encoding="utf-8"))}
+                with self.subTest(file=mod["file"]):
+                    # The manifest states what the adapter's runtime guard requires.
+                    self.assertEqual(required, {mod["requires_shim_api"]})
 
     def test_ending_declarations_match_the_runtime_call(self):
         # The manifest field documents what the adapter declares at runtime;

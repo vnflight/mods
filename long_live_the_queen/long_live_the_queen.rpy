@@ -4,7 +4,7 @@
 ## screen/action metadata, not game source inspection.
 
 init -989 python:
-    if globals().get("_vnf_require_shim_api", lambda *args: False)(1, "Long Live the Queen"):
+    if globals().get("_vnf_require_shim_api", lambda *args: False)(3, "Long Live the Queen"):
 
         def _vnf_lltq_action_field(action_str):
             """Extract a SetField field name from a rendered action string."""
@@ -74,19 +74,33 @@ init -989 python:
             "log_page": "Log",
         }
 
+        # While the Skills or Mood page is open, its own button jumps back to
+        # the room; it keeps its name (the game's text) and says so.
+        _VNF_LLTQ_OPEN_PAGE_NOTE = "open; clicking it returns to the room"
+
         def _vnf_lltq_sidebar_label(action_strs, label, label_source=None):
             """Return the destination label for an LLtQ sidebar button."""
             for action_str in action_strs:
                 jump_label = _vnf_lltq_jump_label(action_str)
                 mapped = _VNF_LLTQ_SIDEBAR_LABELS.get(jump_label)
+                if mapped == "Room" and hasattr(label, "strip"):
+                    for name in ("Skills", "Mood"):
+                        if label.strip().lower() == name.lower():
+                            return name
                 if mapped:
                     return mapped
             if (label == "[unlabelled]" or label_source == "image") and "function" in action_strs:
                 return "Menu"
             return None
 
+        # The screen each page draws.  The game can leave a page's button
+        # pointing at the room under another panel (the class chooser), so
+        # "open" needs the page's own screen and no chooser over it.
+        _VNF_LLTQ_PAGE_SCREENS = {"Skills": "stats", "Mood": "moods"}
+
         def _vnf_lltq_label_sidebar(per_screen):
             """Label LLtQ sidebar buttons by destination rather than current text."""
+            shown = set([scr.get("_tag") for scr in per_screen])
             for scr in per_screen:
                 if scr.get("_tag") != "sidebar":
                     continue
@@ -95,6 +109,11 @@ init -989 python:
                     label = btn.get("label", "")
                     action_strs = btn.get("action_strs", [])
                     mapped = _vnf_lltq_sidebar_label(action_strs, label, btn.get("_label_source"))
+                    if (mapped in _VNF_LLTQ_PAGE_SCREENS and not btn.get("annotation")
+                            and "Jump label=room_nofade_page" in action_strs
+                            and _VNF_LLTQ_PAGE_SCREENS[mapped] in shown
+                            and "class_chooser" not in shown):
+                        btn["annotation"] = _VNF_LLTQ_OPEN_PAGE_NOTE
                     if not mapped or label == mapped:
                         continue
                     btn["original_label"] = label
@@ -103,7 +122,12 @@ init -989 python:
             return per_screen
 
         def _vnf_lltq_label_class_chooser(per_screen):
-            """Disambiguate Morning/Evening class chooser buttons."""
+            """Group class chooser buttons by period and list.
+
+            Rows keep the game's plain name; the period-qualified name
+            ("Morning category: Faith", as each list's header says) is an
+            alias, since both periods offer the same names.
+            """
             for scr in per_screen:
                 if scr.get("_tag") != "class_chooser":
                     continue
@@ -116,6 +140,9 @@ init -989 python:
                         btn["_wait_after_action"] = True
                         btn["_story_entry"] = True
                         btn["_category"] = "lltq_ui"
+                        note = _vnf_lltq_done_note()
+                        if note and not btn.get("annotation"):
+                            btn["annotation"] = note
                         continue
                     if not label:
                         continue
@@ -125,13 +152,30 @@ init -989 python:
                         continue
                     prefix, category, field, value = context
                     btn["_category"] = category
-                    if _vnf_lltq_class_choice_is_active(field, label, value):
-                        btn["annotation"] = "active"
+                    # The game marks the pick selected; where it does not,
+                    # the store's current value does.  Act replies name the
+                    # selected row of a closed list.
+                    if (btn.get("is_selected") is not True
+                            and _vnf_lltq_class_choice_is_active(field, label, value)):
+                        btn["is_selected"] = True
                     if label.startswith(prefix + ": "):
                         continue
-                    btn["original_label"] = label
-                    btn["label"] = "{}: {}".format(prefix, label)
+                    # The game's own description repeats the row
+                    # ("morning: Faith" beside "Faith" under MORNING CATEGORIES).
+                    repeat = "{}: {}".format(prefix.split()[0], label).lower()
+                    for key in ("description", "tooltip", "group_description"):
+                        text = btn.get(key)
+                        if hasattr(text, "strip") and text.strip().lower() == repeat:
+                            btn.pop(key)
+                    btn["original_label"] = "{}: {}".format(prefix, label)
             return per_screen
+
+        _VNF_LLTQ_CLASS_LISTS = (
+            ("lltq_morning_groups", "MORNING CATEGORIES", "Morning category"),
+            ("lltq_morning_classes", "MORNING CLASSES", "Morning"),
+            ("lltq_evening_groups", "EVENING CATEGORIES", "Evening category"),
+            ("lltq_evening_classes", "EVENING CLASSES", "Evening"),
+        )
 
         _VNF_LLTQ_TUTORIAL_CHOICES = set([
             "Tell me more",
@@ -229,38 +273,70 @@ init -989 python:
                     action["_category"] = "options"
             return actions
 
-        def _vnf_lltq_hide_intro_help_chrome(actions, context):
-            """Hide LLtQ's tutorial help chrome when the actionable skip is present."""
-            has_skip_ahead = any(
-                action.get("source") == "button"
-                and action.get("screen") == "_focus_list"
-                and action.get("label") == "Skip Ahead"
-                for action in actions
-            )
-            if not has_skip_ahead:
+        _VNF_LLTQ_OUTFIT_LABELS = set(["outfit_page", "outfit_nofade_page"])
+
+        # The last label entered, outside rollback.  The week menu's Outfit
+        # button jumps to one of the labels above, whose menu is the outfit
+        # choice; any later label ends it.
+        _vnf_lltq_last_label = _VNF_NATIVE_LIST_TYPE([None])
+
+        def _vnf_lltq_on_label(label, abnormal=False):
+            _vnf_lltq_last_label[0] = label
+            # The Skills and Mood pages draw bars and pictures only; say what
+            # they show where the page opens.
+            if label == "skills_page":
+                _vnf_publish_narration("Skills screen: " + _vnf_lltq_skill_summary())
+            elif label in ("mood_page", "mood_weekend_page"):
+                _vnf_publish_narration(_vnf_lltq_mood_summary())
+
+        def _vnf_lltq_label_outfit_menu(actions, context):
+            """Say that picking an outfit closes the outfit menu.
+
+            Picking an outfit wears it and returns to the week menu at once,
+            so a "Done" sent after it finds nothing to click.
+            """
+            if _vnf_lltq_last_label[0] not in _VNF_LLTQ_OUTFIT_LABELS:
+                return actions
+            if "Done" not in set(context.get("choice_labels", [])):
                 return actions
             for action in actions:
-                if (
-                    action.get("source") == "button"
-                    and action.get("screen") == "_focus_list"
-                    and action.get("label") == "?"
-                ):
+                if action.get("source") != "choice" or action.get("annotation"):
+                    continue
+                if action.get("label") == "Done":
+                    action["annotation"] = "closes the outfit menu, keeping the current outfit"
+                else:
+                    action["annotation"] = "wears it and closes the outfit menu"
+            return actions
+
+        def _vnf_lltq_hide_help_chrome(actions, context):
+            """Hide LLtQ's bare "?" help button.
+
+            Its label tells an agent nothing, and while story runs (after a
+            class scene, say) acting on it only refuses.
+            """
+            for action in actions:
+                if action.get("source") == "button" and action.get("label") == "?":
                     action["hidden"] = True
             return actions
 
-        def _vnf_lltq_hide_stale_skip_ahead(actions, context):
-            """Hide stale intro skip chrome when a real non-tutorial choice is live."""
+        def _vnf_lltq_skip_ahead_chrome(actions, context):
+            """List the intro's Skip Ahead button as UI, not a story option.
+
+            It is the game's control for skipping the introduction, so it is
+            listed beside Done, unnumbered.  It is hidden once stale: when a
+            real non-tutorial choice is live, or after the first week.
+            """
             choice_labels = set(context.get("choice_labels", []))
-            late_week = _vnf_lltq_is_late_week()
-            if (
-                not choice_labels
-                or choice_labels == _VNF_LLTQ_TUTORIAL_CHOICES
-            ) and not late_week:
-                return actions
+            stale = _vnf_lltq_is_late_week() or (
+                choice_labels and choice_labels != _VNF_LLTQ_TUTORIAL_CHOICES)
             for action in actions:
-                if action.get("label") == "Skip Ahead":
+                if action.get("label") != "Skip Ahead":
+                    continue
+                if stale:
                     action["hidden"] = True
                     action["_suppress_pending_action"] = True
+                elif action.get("source") == "button":
+                    action["_category"] = "lltq_ui"
             return actions
 
         def _vnf_lltq_hide_stale_tutorial_choices(actions, context):
@@ -298,9 +374,8 @@ init -989 python:
                 return "not selected (category: {})".format(group)
             return "not selected"
 
-        def _vnf_lltq_skill_values():
-            """Return visible LLtQ skill values keyed by readable skill name."""
-            result = {}
+        def _vnf_lltq_skill_table():
+            """Yield (skillset name or None, skill name, store variable)."""
             groups = [
                 "social_skills",
                 "intellectual_skills",
@@ -310,15 +385,144 @@ init -989 python:
             for group_name in groups:
                 group = getattr(renpy.store, group_name, None)
                 for subgroup in getattr(group, "groups", []) or []:
+                    subgroup_name = getattr(subgroup, "name", None)
                     for stat in getattr(subgroup, "stats", []) or []:
                         label = getattr(stat, "name", None)
                         varname = getattr(stat, "varname", None)
-                        if not label or not varname:
-                            continue
-                        value = getattr(renpy.store, varname, None)
-                        if isinstance(value, (int, float)):
-                            result[str(label)] = value
+                        if label and varname:
+                            yield (str(subgroup_name) if subgroup_name else None,
+                                   str(label), str(varname))
+
+        def _vnf_lltq_skill_values():
+            """Return visible LLtQ skill values keyed by readable skill name."""
+            result = {}
+            for _subgroup, label, varname in _vnf_lltq_skill_table():
+                value = getattr(renpy.store, varname, None)
+                if isinstance(value, (int, float)):
+                    result[label] = value
             return result
+
+        # The current week's record, outside rollback: the skills as it
+        # began, the class picks last seen in it ("latest") and, when the
+        # week before was seen here too, the picks last seen in that week
+        # ("picks").  The week number moves on after the weekend, before the
+        # next schedule.
+        _vnf_lltq_week_start = _VNF_NATIVE_DICT_TYPE()
+
+        def _vnf_lltq_current_picks():
+            return dict(
+                (period, _vnf_lltq_clean_value(getattr(
+                    renpy.store, "current_{}_activity".format(period), None)))
+                for period in ("morning", "evening"))
+
+        def _vnf_lltq_note_week():
+            """Return the record for the current week, starting it if new.
+
+            Last week's picks are the ones last seen in that week, never the
+            first ones seen in this week (a pick may already have changed).
+            Without the week before (a load, a jump of weeks) they are unknown.
+            """
+            week = _vnf_lltq_current_week()
+            start = _vnf_lltq_week_start
+            if week is None:
+                return start
+            if start.get("week") != week:
+                previous = start.get("week")
+                try:
+                    follows = previous is not None and float(week) == float(previous) + 1
+                except Exception:
+                    follows = False
+                last_week = start.get("latest") if follows else None
+                start.clear()
+                start["week"] = week
+                start["skills"] = _vnf_lltq_skill_values()
+                if last_week is not None:
+                    start["picks"] = last_week
+            start["latest"] = _vnf_lltq_current_picks()
+            return start
+
+        _VNF_LLTQ_TIMELINE_EVENTS = set(["game_started", "game_resumed", "left_to_title"])
+
+        def _vnf_lltq_forget_timeline(event):
+            """A new game, load, rollback or return to the title ends what
+            the adapter saw: the week record and the last label entered."""
+            if event.get("type") in _VNF_LLTQ_TIMELINE_EVENTS:
+                _vnf_lltq_week_start.clear()
+                _vnf_lltq_last_label[0] = None
+
+        def _vnf_lltq_week_skill_changes(skills):
+            """Say which skills moved since this week began ("Poison 0->10")."""
+            before = _vnf_lltq_note_week().get("skills") or {}
+            changes = []
+            for name, value in skills.items():
+                old = before.get(name)
+                if old is None:
+                    continue
+                old_text = _vnf_lltq_format_skill_value(old)
+                new_text = _vnf_lltq_format_skill_value(value)
+                if old_text != new_text:
+                    changes.append((value - old, name, old_text, new_text))
+            changes.sort(key=lambda item: (-item[0], item[1]))
+            return ", ".join([
+                "{} {}->{}".format(name, old_text, new_text)
+                for _gain, name, old_text, new_text in changes
+            ])
+
+        def _vnf_lltq_done_note():
+            """Say what Done keeps.
+
+            With last week known: the classes still selected from it.
+            Without: only the current picks, with no claim about last week.
+            """
+            start = _vnf_lltq_note_week()
+            current = start.get("latest") or _vnf_lltq_current_picks()
+            picks = start.get("picks")
+            named = []
+            for period in ("morning", "evening"):
+                pick = current.get(period)
+                if pick and (picks is None or picks.get(period) == pick):
+                    named.append("{}: {}".format(period.capitalize(), pick))
+            if not named:
+                return None
+            if picks is None:
+                return "keeps " + ", ".join(named)
+            return "keeps last week's " + ", ".join(named)
+
+        def _vnf_lltq_name_skill_bars(rows):
+            """Name a Skills screen bar after the skill whose store variable feeds it.
+
+            Only a bar on the Skills screen (stats) whose value provider reads
+            the store itself is renamed (grouped under its skillset): a
+            VariableValue, or a FieldValue the shim says is on the store.  A
+            screen variable or another object's field of the same name keeps
+            the name the shim gave it.
+            """
+            skills = None
+            for row in rows:
+                if row.get("kind") != "bar":
+                    continue
+                locator = row.get("_locator") or {}
+                if (locator.get("screen") or row.get("screen")) != "stats":
+                    continue
+                source = locator.get("value_source") or {}
+                if source.get("type") == "VariableValue":
+                    varname = source.get("variable")
+                elif source.get("type") == "FieldValue" and source.get("owner") == "store":
+                    varname = source.get("field")
+                else:
+                    continue
+                if not varname:
+                    continue
+                if skills is None:
+                    skills = dict((var, (subgroup, label))
+                                  for subgroup, label, var in _vnf_lltq_skill_table())
+                entry = skills.get(varname)
+                if not entry:
+                    continue
+                row["label"] = entry[1]
+                if entry[0]:
+                    row["group_description"] = entry[0]
+            return rows
 
         def _vnf_lltq_format_skill_value(value):
             if isinstance(value, int):
@@ -347,13 +551,19 @@ init -989 python:
                 "mood": mood,
                 "morning": morning,
                 "evening": evening,
-                "trained_skills": len(trained),
+                # Skills above zero, not classes taken: a class in a skill
+                # that already has points adds nothing here.
+                "skills_above_zero": len(trained),
             }
             if top_skills:
                 stats["top_skills"] = ", ".join([
                     "{} {}".format(name, _vnf_lltq_format_skill_value(value))
                     for name, value in top_skills
                 ])
+            # Every skill that moved, not only the top five.
+            changes = _vnf_lltq_week_skill_changes(skills)
+            if changes:
+                stats["skills_this_week"] = changes
             summary = (
                 "Week {week} | Mood: {mood} | Morning: {morning} | "
                 "Evening: {evening}"
@@ -365,10 +575,41 @@ init -989 python:
             )
             if top_skills:
                 summary += " | Top skills: " + stats["top_skills"]
-            screen_summary = _vnf_lltq_screen_summary()
-            if screen_summary:
-                summary += " | " + screen_summary
+            if changes:
+                summary += " | This week: " + changes
             stats["_summary"] = summary
+            return stats
+
+        # The skill keys the info tool's Skills block was last given.
+        _vnf_lltq_info_keys = _VNF_NATIVE_LIST_TYPE()
+
+        def _vnf_lltq_skill_stats():
+            """Every skill's value as an info-only stat, keyed _skill_<variable>.
+
+            The "_" prefix keeps them out of change notices (the summary's
+            "This week" reports skill changes); info(node="STATS/Skills")
+            lists the whole table in the game's skill order. The table
+            exists only once the game has built it, so the block is
+            registered here, when its keys change.
+            """
+            stats = {}
+            keys = []
+            labels = {}
+            for _subgroup, label, varname in _vnf_lltq_skill_table():
+                value = getattr(renpy.store, varname, None)
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    continue
+                key = "_skill_" + varname
+                stats[key] = value
+                if key not in labels:
+                    keys.append(key)
+                    labels[key] = label
+            if keys and keys != list(_vnf_lltq_info_keys):
+                # Closed: info() shows a count line for the ~36 skills;
+                # info(node="STATS/Skills") lists them.
+                if _vnf_register_info_block("lltq_skills", "Skills", parent="STATS",
+                                            keys=keys, labels=labels, collapse="closed"):
+                    _vnf_lltq_info_keys[:] = keys
             return stats
 
         _vnf_lltq_base_get_inventory_stats = _vnf_get_inventory_stats
@@ -378,6 +619,7 @@ init -989 python:
             if not _vnf_is_mapping(stats):
                 stats = {}
             stats.update(_vnf_lltq_state_stats())
+            stats.update(_vnf_lltq_skill_stats())
             return inventory, stats
 
         def _vnf_lltq_progress():
@@ -402,17 +644,24 @@ init -989 python:
                 for name, value in trained
             ])
 
+        _VNF_LLTQ_MOOD_AXES = (
+            ("Willful/Yielding", "willful"),
+            ("Cheerful/Depressed", "cheerfulness"),
+            ("Angry/Afraid", "anger"),
+            ("Pressured/Lonely", "crowded"),
+        )
+
         def _vnf_lltq_mood_summary():
             mood = _vnf_lltq_clean_value(getattr(
                 renpy.store, "mood", None)) or "unknown"
-            willful = getattr(renpy.store, "willful", None)
-            cheerful = getattr(renpy.store, "cheerfulness", None)
             parts = ["Mood screen: current mood is " + mood]
-            if isinstance(willful, (int, float)) and isinstance(cheerful, (int, float)):
-                parts.append("axes: Willful/Yielding {}, Cheerful/Depressed {}".format(
-                    _vnf_lltq_format_skill_value(willful),
-                    _vnf_lltq_format_skill_value(cheerful),
-                ))
+            axes = []
+            for axis, varname in _VNF_LLTQ_MOOD_AXES:
+                value = getattr(renpy.store, varname, None)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    axes.append("{} {}".format(axis, _vnf_lltq_format_skill_value(value)))
+            if axes:
+                parts.append("axes (positive leans to the first word): " + ", ".join(axes))
             bonuses = getattr(renpy.store, "mood_bonuses", {}) or {}
             penalties = getattr(renpy.store, "mood_penalties", {}) or {}
             bonus = bonuses.get(mood) or ()
@@ -422,21 +671,6 @@ init -989 python:
             if penalty:
                 parts.append("penalties: " + ", ".join([str(item) for item in penalty]))
             return "; ".join(parts)
-
-        def _vnf_lltq_screen_summary():
-            """Return extra agent-facing state for graphical info screens.
-
-            Called by the stats getter: an error reaches the shim, which logs
-            it and keeps the last sample instead of a summary without it.
-            """
-            get_screen = getattr(renpy, "get_screen", None)
-            if not get_screen:
-                return None
-            if get_screen("stats"):
-                return "Skills screen: " + _vnf_lltq_skill_summary()
-            if get_screen("moods"):
-                return _vnf_lltq_mood_summary()
-            return None
 
         def _vnf_lltq_original_label_aliases(interactions):
             for interaction in interactions:
@@ -451,17 +685,33 @@ init -989 python:
         _vnf_add_screen_transform(_vnf_lltq_label_sidebar, priority=9)
         _vnf_add_screen_transform(_vnf_lltq_label_class_chooser, priority=10)
         _vnf_add_screen_transform(_vnf_lltq_label_weekend_map, priority=11)
-        _vnf_register_button_category("lltq_morning_groups", "MORNING CATEGORIES")
-        _vnf_register_button_category("lltq_morning_classes", "MORNING CLASSES")
-        _vnf_register_button_category("lltq_evening_groups", "EVENING CATEGORIES")
-        _vnf_register_button_category("lltq_evening_classes", "EVENING CLASSES")
+        # Closed in every reply that shows the screen: one line with the count
+        # and the pick, unless the list changed since the reader last saw it.
+        # sections(show=NAME) lists one once; sections(open=NAME) keeps it open.
+        for _vnf_lltq_name, _vnf_lltq_header, _vnf_lltq_prefix in _VNF_LLTQ_CLASS_LISTS:
+            _vnf_register_button_category(
+                _vnf_lltq_name,
+                '{} (act "{}: <name>")'.format(_vnf_lltq_header, _vnf_lltq_prefix),
+                compact=True, collapse="closed")
         _vnf_register_button_category("lltq_ui", "UI", compact=True)
         _vnf_register_button_category("lltq_week_menu", "WEEK MENU", compact=True)
         _vnf_register_button_category("castle", "CASTLE")
         _vnf_register_button_category("options", "OPTIONS")
+        _vnf_register_info_block("STATS", "STATS", labels={
+            "week": "Week", "mood": "Mood", "morning": "Morning class", "evening": "Evening class",
+            "skills_above_zero": "Skills above zero", "top_skills": "Top skills",
+            "skills_this_week": "This week"})
         _vnf_add_alias_provider(_vnf_lltq_original_label_aliases, priority=50)
         _vnf_add_action_transform(_vnf_lltq_label_weekend_map_actions, priority=20)
-        _vnf_add_action_transform(_vnf_lltq_hide_intro_help_chrome, priority=24)
-        _vnf_add_action_transform(_vnf_lltq_hide_stale_skip_ahead, priority=24)
+        _vnf_add_action_transform(_vnf_lltq_label_outfit_menu, priority=21)
+        _vnf_register_label_callback(_vnf_lltq_on_label)
+        _vnf_add_action_transform(_vnf_lltq_hide_help_chrome, priority=24)
+        _vnf_add_action_transform(_vnf_lltq_skip_ahead_chrome, priority=24)
         _vnf_add_action_transform(_vnf_lltq_hide_stale_tutorial_choices, priority=25)
         _vnf_add_progress_checker(_vnf_lltq_progress)
+        _vnf_add_event_hook(_vnf_lltq_forget_timeline)
+        # Older shims of the same API revision lack this hook; the bars then
+        # keep the names the shim gives them.
+        _vnf_lltq_add_input_transform = globals().get("_vnf_add_input_control_transform")
+        if _vnf_lltq_add_input_transform is not None:
+            _vnf_lltq_add_input_transform(_vnf_lltq_name_skill_bars)

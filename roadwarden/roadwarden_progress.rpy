@@ -18,7 +18,7 @@
 
 init -989 python:
 
-    if globals().get("_vnf_require_shim_api", lambda *args: False)(1, "Roadwarden"):
+    if globals().get("_vnf_require_shim_api", lambda *args: False)(3, "Roadwarden"):
 
         # Build graph dict.
         _g = {}

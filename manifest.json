@@ -47,8 +47,8 @@
         {
           "file": "long_live_the_queen/long_live_the_queen.rpy",
           "target": "vnf_long_live_the_queen.rpy",
-          "sha256": "a8678a116f840bd03fc2f99f4ba671b8ddbc32d083b6420215107f7c04525005",
-          "requires_shim_api": 1
+          "sha256": "3d75ef2847d5f4393b4b061411aeb8476fbe9ce1fea48e3b509c2d47ce16b20d",
+          "requires_shim_api": 3
         }
       ]
     },
@@ -69,15 +69,15 @@
       "mods": [
         {
           "file": "roadwarden/roadwarden.rpy",
-          "requires_shim_api": 1,
+          "requires_shim_api": 3,
           "target": "vnf_inventory_stats.rpy",
-          "sha256": "1080a01b75d9a8a93b8d84cb2a748c82e4be7724506be6159b8b6c9e7a3adf33"
+          "sha256": "f4fc794b2a946b02527549dc23650da1cac3b9c199120c3efd898293d2d4682b"
         },
         {
           "file": "roadwarden/roadwarden_progress.rpy",
           "target": "vnf_roadwarden_progress.rpy",
-          "sha256": "4c8fe9c36bfa43c249446fe4772345aa73a4a00f4635d0a79f0bb2d91f3ac10d",
-          "requires_shim_api": 1
+          "sha256": "cee2abda35969a89c340bc561aec1584656eb50c30dcc57a96dca173b2990ece",
+          "requires_shim_api": 3
         }
       ]
     },

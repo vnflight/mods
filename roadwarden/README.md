@@ -2,12 +2,12 @@
 
 Unofficial adapters for Roadwarden (GOG build, Ren'Py 7.5.2, Python 2). See the notice for commercial-game adapters in the top-level README.
 
-- `roadwarden.rpy` (installed as `vnf_inventory_stats.rpy`): renames the game's menu buttons to what they open (inventory, character sheet, journal), filters bookkeeping labels out of the scraped text, exposes inventory and character stats, registers the overlay and shop screens, labels map travel controls, and provides the `inventory_scan` command and `after_input_text` confirmation hook.
+- `roadwarden.rpy` (installed as `vnf_inventory_stats.rpy`): renames the game's menu buttons to what they open (inventory, character sheet, journal), filters bookkeeping labels out of the scraped text, exposes inventory and character stats (the `info` tool shows them as STATS/Character and STATS/Time and place, with display names for the game's variable names), registers the overlay and shop screens, labels map travel controls (the MAP and NAVIGATION sections are never folded in replies), and provides the `inventory_scan` command and `after_input_text` confirmation hook.
 - `roadwarden_progress.rpy` (installed as `vnf_roadwarden_progress.rpy`): day and quest progress for the `progress` verb.
 
 ## Shim compatibility
 
-Both adapters declare and check Python shim API revision 1. Install them with
+Both adapters declare and check Python shim API revision 3. Install them with
 the matching core/shim. The post-input Confirm click uses the supported queue
 helper with a locator captured from the actual Confirm widget and native screen.
 Install this adapter with the matching core/shim update: `after_input_text` owns
@@ -26,7 +26,7 @@ Label tracking uses the shim callback registry, including on Ren'Py 6 and 7.
 
 ## Inventory observation and debug edits
 
-The inventory footer follows the game's visible inventory categories. Scholar
+The inventory (the `info` tool's INVENTORY block) follows the game's visible inventory categories. Scholar
 ingredients remain grouped; the disabled Teeth Set icon is not emitted as an
 independent visible item. Screen selectors may be aliases or groups: for example,
 `eudociaflower` opens Snake Bait and `furs` groups existing skins and furs. Those
