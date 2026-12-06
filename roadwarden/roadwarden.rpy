@@ -1454,16 +1454,15 @@ init -989 python:
         _vnf_add_screen_transform(_vnf_roadwarden_label_map_buttons, priority=9)
 
         # -- Roadwarden interaction aliases --
-        # Travel and Map refer to the same HUD slot but appear in
-        # different game contexts.  Register both as aliases so either
-        # name works regardless of which is currently visible.
+        # Travel and Map share one HUD slot. Travel opens the map to travel;
+        # Map, shown while a conversation is open, opens it read-only. So
+        # "Map" also names Travel, but "Travel" never names Map: travelling
+        # from a conversation is not possible, and the refusal lists Map.
         def _vnf_roadwarden_aliases(interactions):
             for itr in interactions:
                 label = itr.get("display_label", "")
                 if label == "Travel":
                     itr.setdefault("aliases", []).append("Map")
-                elif label == "Map":
-                    itr.setdefault("aliases", []).append("Travel")
                 elif label == "Sleep":
                     itr.setdefault("aliases", []).append("Seek Shelter")
                 elif label == "Seek Shelter":

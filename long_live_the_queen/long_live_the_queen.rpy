@@ -436,6 +436,8 @@ init -989 python:
                 start.clear()
                 start["week"] = week
                 start["skills"] = _vnf_lltq_skill_values()
+                # Read with the skills: the worn outfit's boost is in them.
+                start["outfit"] = _vnf_lltq_clean_value(getattr(renpy.store, "current_outfit", None))
                 if last_week is not None:
                     start["picks"] = last_week
             start["latest"] = _vnf_lltq_current_picks()
@@ -458,7 +460,7 @@ init -989 python:
         # (tag, text) published for an occurrence still on the layer. A pair
         # leaves once a tick passes without it, so a later showing publishes
         # again; a hide animation keeps the same pair.
-        _vnf_lltq_layer_text_seen = set()
+        _vnf_lltq_layer_text_seen = _VNF_NATIVE_SET_TYPE()
         import re as _vnf_lltq_re
 
         def _vnf_lltq_text_in(node):
@@ -510,9 +512,56 @@ init -989 python:
                     _vnf_lltq_layer_text_seen.add((tag, text))
             _vnf_lltq_layer_text_seen.intersection_update(active)
 
+        def _vnf_lltq_subgroups():
+            """Yield (skill group name, store variable of its bonus)."""
+            for group_name in ("social_skills", "intellectual_skills",
+                               "physical_skills", "mystical_skills"):
+                group = getattr(renpy.store, group_name, None)
+                for subgroup in getattr(group, "groups", []) or []:
+                    name = getattr(subgroup, "name", None)
+                    varname = getattr(subgroup, "varname", None)
+                    if name and varname:
+                        yield str(name), str(varname)
+
+        def _vnf_lltq_outfit_groups(outfit):
+            """The skill groups an outfit boosts, from the game's own table."""
+            if not outfit:
+                return []  # No outfit worn boosts nothing, whatever the table leaves unset.
+            table = getattr(renpy.store, "outfit_for_statgroup", None) or {}
+            try:
+                return [str(group) for group, name in table.items()
+                        if _vnf_lltq_clean_value(name) == outfit]
+            except Exception:
+                return []
+
+        # What wearing an outfit adds to each skill in the groups it boosts,
+        # as the game applies it when the outfit is put on.
+        _VNF_LLTQ_OUTFIT_BOOST = 10
+
+        def _vnf_lltq_outfit_adjusted(before, start_outfit):
+            """The week's starting skills as they would read in today's outfit.
+
+            The worn outfit's boost is part of its skills' values, so a change
+            of outfit moves them with nothing learnt. The starting values move
+            by the boost the current outfit adds and the starting one did not.
+            """
+            outfit = _vnf_lltq_clean_value(getattr(renpy.store, "current_outfit", None))
+            if outfit == start_outfit:
+                return before
+            worn = set(_vnf_lltq_outfit_groups(outfit))
+            was = set(_vnf_lltq_outfit_groups(start_outfit))
+            adjusted = dict(before)
+            for subgroup, label, _varname in _vnf_lltq_skill_table():
+                old = adjusted.get(label)
+                if isinstance(old, (int, float)):
+                    adjusted[label] = old + _VNF_LLTQ_OUTFIT_BOOST * (
+                        (subgroup in worn) - (subgroup in was))
+            return adjusted
+
         def _vnf_lltq_week_skill_changes(skills):
             """Say which skills moved since this week began ("Poison 0->10")."""
-            before = _vnf_lltq_note_week().get("skills") or {}
+            record = _vnf_lltq_note_week()
+            before = _vnf_lltq_outfit_adjusted(record.get("skills") or {}, record.get("outfit"))
             changes = []
             for name, value in skills.items():
                 old = before.get(name)
@@ -615,6 +664,11 @@ init -989 python:
                 # that already has points adds nothing here.
                 "skills_above_zero": len(trained),
             }
+            # The worn outfit's boost is in its skills' values.
+            boosts = _vnf_lltq_outfit_groups(_vnf_lltq_clean_value(
+                getattr(renpy.store, "current_outfit", None)))
+            if boosts:
+                stats["outfit_boosts"] = ", ".join(sorted(boosts))
             if top_skills:
                 stats["top_skills"] = ", ".join([
                     "{} {}".format(name, _vnf_lltq_format_skill_value(value))
@@ -633,6 +687,8 @@ init -989 python:
                 morning=morning,
                 evening=evening,
             )
+            if boosts:
+                summary += " | Outfit boosts: " + stats["outfit_boosts"]
             if top_skills:
                 summary += " | Top skills: " + stats["top_skills"]
             if changes:
@@ -655,6 +711,17 @@ init -989 python:
             stats = {}
             keys = []
             labels = {}
+            # Each skill group's current bonus (the mood's effect on its
+            # classes), as the Skills screen shows it next to the group.
+            for name, varname in _vnf_lltq_subgroups():
+                value = getattr(renpy.store, varname, None)
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    continue
+                key = "_groupbonus_" + varname
+                stats[key] = round(value, 2) if isinstance(value, float) else value
+                if key not in labels:
+                    keys.append(key)
+                    labels[key] = name + " bonus"
             for _subgroup, label, varname in _vnf_lltq_skill_table():
                 value = getattr(renpy.store, varname, None)
                 if isinstance(value, bool) or not isinstance(value, (int, float)):

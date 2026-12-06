@@ -9,7 +9,9 @@
 - A Skills screen bar fed by a known skill variable is named after it.
 - The Skills and Mood buttons keep their names while their page is open,
   and opening a page tells what it shows.
-- The status line names every skill that moved this week.
+- The status line names every skill that moved this week; an outfit change
+  is not a skill change, and the line names the groups the outfit boosts.
+- The Skills info block lists each skill group's bonus first.
 - Skip Ahead is listed as UI, not as a numbered option.
 - Done names the classes it keeps from last week.
 """
@@ -37,6 +39,7 @@ def load(store=None, screens=(), input_hook=True, layer=None):
         _vnf_text=str,
         _VNF_NATIVE_DICT_TYPE=dict,
         _VNF_NATIVE_LIST_TYPE=list,
+        _VNF_NATIVE_SET_TYPE=set,
         _vnf_require_shim_api=lambda *args: True,
         _vnf_get_inventory_stats=lambda: ([], {}),
         _vnf_is_mapping=lambda value: isinstance(value, dict),
@@ -299,6 +302,85 @@ def test_the_status_line_names_every_skill_that_moved_this_week():
     # A new week starts from the values it begins with.
     st.weeknum_shown = 3
     assert 'skills_this_week' not in stats()
+
+
+def outfit_store(week=5, outfit='quill', **skills):
+    skill = lambda name: NS(name=name.capitalize(), varname=name)
+    scribes = NS(name='Scribes', varname='scribes_bonus', stats=[skill('ink'), skill('seals')])
+    riders = NS(name='Riders', varname='riders_bonus', stats=[skill('saddle')])
+    values = dict(ink=40, seals=30, saddle=20)
+    values.update(skills)
+    return NS(weeknum_shown=week, mood='Cheerful', social_skills=NS(groups=[scribes, riders]),
+              current_morning_activity='Ink', current_evening_activity=None,
+              current_morning_activity_group=None, current_evening_activity_group=None,
+              outfit_for_statgroup={'Scribes': 'quill', 'Riders': 'spurs'}, current_outfit=outfit,
+              scribes_bonus=-1.375, riders_bonus=1.0, **values)
+
+
+def test_an_outfit_change_is_not_a_skill_change():
+    st = outfit_store()
+    stats = load(st)['_vnf_lltq_state_stats']
+    out = stats()
+    assert 'skills_this_week' not in out and out['outfit_boosts'] == 'Scribes'
+    assert ' | Outfit boosts: Scribes | ' in out['_summary']
+    # Changing outfits moves the boosted groups' values; nothing was learnt.
+    st.current_outfit, st.ink, st.seals, st.saddle = 'spurs', 30, 20, 30
+    out = stats()
+    assert 'skills_this_week' not in out and out['outfit_boosts'] == 'Riders'
+    # Learning after the change is still told, from the new values.
+    st.saddle = 35
+    assert stats()['skills_this_week'] == 'Saddle 30->35'
+    # A plain outfit boosts nothing.
+    st.current_outfit = 'plain'
+    assert 'outfit_boosts' not in stats()
+
+
+def test_an_outfit_change_with_a_new_week_starts_from_the_new_values():
+    st = outfit_store()
+    stats = load(st)['_vnf_lltq_state_stats']
+    stats()
+    st.weeknum_shown, st.current_outfit, st.ink = 6, 'spurs', 30
+    assert 'skills_this_week' not in stats()
+    st.ink = 33
+    assert stats()['skills_this_week'] == 'Ink 30->33'
+
+
+def test_learning_and_an_outfit_change_between_two_reads_keeps_the_learning():
+    st = outfit_store()
+    stats = load(st)['_vnf_lltq_state_stats']
+    stats()
+    st.saddle += 5
+    st.current_outfit, st.saddle, st.ink, st.seals = 'spurs', st.saddle + 10, st.ink - 10, st.seals - 10
+    assert stats()['skills_this_week'] == 'Saddle 30->35'
+
+
+def test_a_week_begun_by_the_class_chooser_keeps_its_outfit():
+    st = outfit_store()
+    ns = load(st)
+    ns['_vnf_lltq_done_note']()
+    st.current_outfit, st.saddle, st.ink, st.seals = 'spurs', 30, 30, 20
+    assert 'skills_this_week' not in ns['_vnf_lltq_state_stats']()
+
+
+def test_no_outfit_matches_no_unset_table_entry():
+    st = outfit_store(outfit=None)
+    st.outfit_for_statgroup = {'Scribes': None, 'Riders': 'spurs'}
+    stats = load(st)['_vnf_lltq_state_stats']
+    assert 'outfit_boosts' not in stats()
+    # Putting on the spurs from no outfit adds only the Riders boost.
+    st.current_outfit, st.saddle = 'spurs', 30
+    assert 'skills_this_week' not in stats()
+
+
+def test_the_skills_block_lists_each_groups_bonus_first():
+    ns = load(outfit_store())
+    stats = ns['_vnf_lltq_skill_stats']()
+    assert stats['_groupbonus_scribes_bonus'] == -1.38 and stats['_groupbonus_riders_bonus'] == 1.0
+    block = ns['_registered']['info']['lltq_skills']
+    keys, labels = block['keys'], block['labels']
+    assert keys[:2] == ['_groupbonus_scribes_bonus', '_groupbonus_riders_bonus']
+    assert labels['_groupbonus_scribes_bonus'] == 'Scribes bonus'
+    assert keys[2:] == ['_skill_ink', '_skill_seals', '_skill_saddle']
 
 
 def test_skip_ahead_is_listed_as_ui():

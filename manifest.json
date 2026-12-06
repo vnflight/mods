@@ -47,7 +47,7 @@
         {
           "file": "long_live_the_queen/long_live_the_queen.rpy",
           "target": "vnf_long_live_the_queen.rpy",
-          "sha256": "59e7c1c6be18aaa56baa72e6376ef3daf464ee04572979f3c2b116c1802b615f",
+          "sha256": "1f6ab8801b6ec968743180c79afecd1c9772db29cfe7e03780874173a631bc49",
           "requires_shim_api": 3
         }
       ]
@@ -71,7 +71,7 @@
           "file": "roadwarden/roadwarden.rpy",
           "requires_shim_api": 3,
           "target": "vnf_inventory_stats.rpy",
-          "sha256": "f4fc794b2a946b02527549dc23650da1cac3b9c199120c3efd898293d2d4682b"
+          "sha256": "822056cdd0223be2fb4364d2c2998f2294ce73e67838bc2b8c28cd8897d3727a"
         },
         {
           "file": "roadwarden/roadwarden_progress.rpy",
