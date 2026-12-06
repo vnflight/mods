@@ -23,13 +23,18 @@ SOURCE = (Path(__file__).resolve().parents[1] / 'long_live_the_queen'
           / 'long_live_the_queen.rpy').read_text(encoding='utf-8')
 
 
-def load(store=None, screens=(), input_hook=True):
+def load(store=None, screens=(), input_hook=True, layer=None):
     """Run the adapter's init block against recording stubs."""
+    layer = [] if layer is None else layer
     registered = dict(screen=[], action=[], categories={}, labels=[], inputs=[], events=[], narration=[],
-                      info={})
+                      info={}, periodic=[])
     shown = set(screens)
     ns = dict(
-        renpy=NS(store=store or NS(), get_screen=lambda tag: tag in shown),
+        renpy=NS(store=store or NS(), get_screen=lambda tag: tag in shown,
+                 game=NS(context=lambda: NS(scene_lists=NS(layers={'master': layer})))),
+        _vnf_register_periodic=lambda fn, interval: registered['periodic'].append(fn),
+        _vnf_is_sequence=lambda value: isinstance(value, (list, tuple)),
+        _vnf_text=str,
         _VNF_NATIVE_DICT_TYPE=dict,
         _VNF_NATIVE_LIST_TYPE=list,
         _vnf_require_shim_api=lambda *args: True,
@@ -356,3 +361,102 @@ def test_without_last_week_done_names_only_the_current_picks():
     assert done_annotation(ns) == 'keeps Morning: Poison'
     st.current_morning_activity = None
     assert done_annotation(ns) is None
+
+
+class Text:
+    def __init__(self, *pieces):
+        self.text = list(pieces)
+
+
+class Window:
+    def __init__(self, child):
+        self.child = child
+
+
+class MultiBox:
+    def __init__(self, *children):
+        self.children = list(children)
+
+
+def shown(tag, displayable):
+    return NS(tag=tag, displayable=displayable)
+
+
+def test_skill_checks_and_the_defeat_page_are_published_once():
+    """The game draws them on the master layer inside a window or box; a
+    player reads them, so the agent should too."""
+    layer = [shown('bubble156', Window(Text('Check: Juggling ', '{b}=>{/b} Missed'))),
+             shown('epitext', Window(MultiBox(Text('The heir fell before the crown.')))),
+             shown('bg', Window(Text('Not story text')))]
+    ns = load(layer=layer)
+    [publish] = ns['_registered']['periodic']
+    publish()
+    # A hiding bubble keeps its text under another tag: still the same check.
+    layer[0] = shown('hide$bubble156', layer[0].displayable)
+    publish()
+    assert ns['_registered']['narration'] == ['[Check: Juggling => Missed]', 'The heir fell before the crown.']
+
+
+@pytest.mark.parametrize('event', [dict(type='game_resumed', reason='rollback'),
+                                   dict(type='game_resumed', reason='load')])
+def test_a_rewind_or_load_shows_the_page_again(event):
+    layer = [shown('epitext', MultiBox(Text('The heir fell before the crown.')))]
+    ns = load(layer=layer)
+    [publish] = ns['_registered']['periodic']
+    [hook] = ns['_registered']['events']
+    publish()
+    hook(event)
+    publish()
+    assert ns['_registered']['narration'] == ['The heir fell before the crown.'] * 2
+
+
+def test_a_refused_publish_is_tried_again_while_still_shown():
+    layer = [shown('bubble7', Window(Text('Check: Juggling => Missed')))]
+    ns = load(layer=layer)
+    [publish] = ns['_registered']['periodic']
+    accepted = [False]
+    published = []
+    ns['_vnf_publish_narration'] = lambda text: published.append(text) or accepted[0]
+    publish()
+    accepted[0] = True
+    publish()
+    publish()
+    assert published == ['[Check: Juggling => Missed]'] * 2
+
+
+def test_a_check_shown_again_after_a_gap_is_published_again():
+    layer = [shown('bubble7', Window(Text('Check: Juggling => Missed')))]
+    ns = load(layer=layer)
+    [publish] = ns['_registered']['periodic']
+    publish()
+    saved = layer.pop()
+    publish()  # A tick without it retires the occurrence.
+    layer.append(saved)
+    publish()
+    assert ns['_registered']['narration'] == ['[Check: Juggling => Missed]'] * 2
+
+
+def test_every_text_under_a_box_is_read():
+    layer = [shown('epitext', MultiBox(Text('First line.'), Window(Text('Second line.'))))]
+    ns = load(layer=layer)
+    [publish] = ns['_registered']['periodic']
+    publish()
+    assert ns['_registered']['narration'] == ['First line.\nSecond line.']
+
+
+class Container:
+    """Like the engine's Container.add: the last child is in both places."""
+    def __init__(self, *children):
+        self.children = []
+        self.child = None
+        for child in children:
+            self.children.append(child)
+            self.child = child
+
+
+def test_a_page_reads_once_in_display_order():
+    page = Container(Window(Text('First.')), Text('Second.'))
+    ns = load(layer=[shown('epitext', page)])
+    [publish] = ns['_registered']['periodic']
+    publish()
+    assert ns['_registered']['narration'] == ['First.\nSecond.']

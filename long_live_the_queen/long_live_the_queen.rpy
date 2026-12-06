@@ -449,6 +449,66 @@ init -989 python:
             if event.get("type") in _VNF_LLTQ_TIMELINE_EVENTS:
                 _vnf_lltq_week_start.clear()
                 _vnf_lltq_last_label[0] = None
+                _vnf_lltq_layer_text_seen.clear()
+
+        # Skill checks and mood changes, and the defeat page, are text the
+        # game shows on the master layer, under tags bubble<N> and epitext,
+        # inside a window or box: the shim reads only bare layer text, so
+        # players saw them and agents did not.
+        # (tag, text) published for an occurrence still on the layer. A pair
+        # leaves once a tick passes without it, so a later showing publishes
+        # again; a hide animation keeps the same pair.
+        _vnf_lltq_layer_text_seen = set()
+        import re as _vnf_lltq_re
+
+        def _vnf_lltq_text_in(node):
+            """Every native Text string under a shown displayable, in order.
+
+            Depth-first in display order. A container keeps its last child in
+            both children and child, so child is read only when children is
+            empty; reading both repeated and reordered a page's lines.
+            """
+            pending, visited, texts = [node], 0, []
+            while pending and visited < 24:
+                node = pending.pop(0)
+                visited += 1
+                if type(node).__name__ == "Text":
+                    # The engine keeps its pieces in a (revertable) list.
+                    pieces = node.text if _vnf_is_sequence(node.text) else [node.text]
+                    text = u"".join(_vnf_text(piece) for piece in pieces if piece is not None)
+                    text = _vnf_lltq_re.sub(r"\{[^{}]*\}", u"", text).strip()
+                    if text:
+                        texts.append(text)
+                    continue
+                children = getattr(node, "children", None)
+                if not (_vnf_is_sequence(children) and children):
+                    children = [getattr(node, "child", None)]
+                pending[:0] = [child for child in list(children)[:8] if child is not None]
+            return u"\n".join(texts)
+
+        def _vnf_lltq_publish_layer_text():
+            try:
+                entries = renpy.game.context().scene_lists.layers.get("master") or []
+            except Exception:
+                return
+            active = set()
+            for entry in list(entries):
+                # A hiding bubble keeps its text under "hide$bubble<N>".
+                tag = (entry.tag or "").split("$")[-1]
+                bubble = tag.startswith("bubble") and tag[6:].isdigit()
+                if not bubble and tag != "epitext":
+                    continue
+                text = _vnf_lltq_text_in(entry.displayable)
+                if not text:
+                    continue
+                active.add((tag, text))
+                if (tag, text) in _vnf_lltq_layer_text_seen:
+                    continue
+                # Seen only once the narration queue took it: a refused
+                # publish is tried again next tick while it is still shown.
+                if _vnf_publish_narration(u"[{}]".format(text) if bubble else text):
+                    _vnf_lltq_layer_text_seen.add((tag, text))
+            _vnf_lltq_layer_text_seen.intersection_update(active)
 
         def _vnf_lltq_week_skill_changes(skills):
             """Say which skills moved since this week began ("Poison 0->10")."""
@@ -710,6 +770,7 @@ init -989 python:
         _vnf_add_action_transform(_vnf_lltq_hide_stale_tutorial_choices, priority=25)
         _vnf_add_progress_checker(_vnf_lltq_progress)
         _vnf_add_event_hook(_vnf_lltq_forget_timeline)
+        _vnf_register_periodic(_vnf_lltq_publish_layer_text, 0.1)
         # Older shims of the same API revision lack this hook; the bars then
         # keep the names the shim gives them.
         _vnf_lltq_add_input_transform = globals().get("_vnf_add_input_control_transform")
