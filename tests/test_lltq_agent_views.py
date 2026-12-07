@@ -100,9 +100,25 @@ def test_the_chooser_lists_plain_names_with_qualified_aliases():
         ('Done', None, 'lltq_ui', False),
     ]
     assert not any(b.get('annotation') for b in rows)
+    # Done commits the in-place picks: a rewind to a choice returns to it.
+    assert [b['label'] for b in rows if b.get('_decision_point') is True] == ['Done']
     # The same view always reads the same way, however it was reached.
     again = ns['_vnf_lltq_label_class_chooser'](chooser(['Swords'], ['Swords', 'Lore']))[0]['buttons']
     assert [(b['label'], b.get('_category')) for b in again] == [(s[0], s[2]) for s in shown]
+
+
+def test_weekend_activities_are_castle_decisions_however_labelled():
+    ns = load()
+    mapped = 'Attend Court (+2 Yielding)'
+    buttons = [dict(label='Court', action_strs=['Partial value=court']),
+               dict(label=mapped, action_strs=['Partial value=court']),
+               dict(label='Mood', action_strs=['Function'])]
+    rows = ns['_vnf_lltq_label_weekend_map']([dict(_tag='map', buttons=buttons, texts=[])])[0]['buttons']
+    assert [(b['label'], b.get('_category'), b.get('_decision_point')) for b in rows] == [
+        (mapped, 'castle', True), (mapped, 'castle', True), ('Mood', 'options', None)]
+    actions = ns['_vnf_lltq_label_weekend_map_actions'](
+        [dict(label='Court', action_strs=['Partial value=court'])], {})
+    assert actions[0]['_category'] == 'castle' and actions[0]['_decision_point'] is True
 
 
 def test_chooser_lists_are_compact_and_say_how_to_act():

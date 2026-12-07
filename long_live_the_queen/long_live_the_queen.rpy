@@ -139,6 +139,9 @@ init -989 python:
                         # so; _wait_after_action stays for the UI rebuild.
                         btn["_wait_after_action"] = True
                         btn["_story_entry"] = True
+                        # The week's classes are picked in place; Done
+                        # commits them, so a rewind to a choice returns here.
+                        btn["_decision_point"] = True
                         btn["_category"] = "lltq_ui"
                         note = _vnf_lltq_done_note()
                         if note and not btn.get("annotation"):
@@ -238,12 +241,15 @@ init -989 python:
                     if not mapped:
                         continue
                     has_map_actions = True
+                    # Each activity is the weekend's decision: a rewind to a
+                    # choice returns to this map.
+                    btn["_category"] = "castle"
+                    btn["_decision_point"] = True
                     label = btn.get("label", "")
                     if label == mapped:
                         continue
                     btn["original_label"] = label
                     btn["label"] = mapped
-                    btn["_category"] = "castle"
                 if not has_map_actions:
                     continue
                 for btn in scr.get("buttons", []):
@@ -265,6 +271,7 @@ init -989 python:
                         action["original_label"] = label
                         action["label"] = mapped
                     action["_category"] = "castle"
+                    action["_decision_point"] = True
             if not has_map_actions:
                 return actions
             for action in actions:
