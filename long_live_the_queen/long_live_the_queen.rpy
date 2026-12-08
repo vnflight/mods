@@ -231,53 +231,42 @@ init -989 python:
                 return action_str.split("=", 1)[1].strip()
             return None
 
+        def _vnf_lltq_annotate_weekend_rows(rows):
+            """Label one list of weekend map rows (screen buttons or actions).
+
+            Each activity shows its mood effects and is the weekend's
+            decision: a rewind to a choice returns to this map. The tooltip
+            and Mood toggles beside it are options. Returns whether the list
+            had map activities.
+            """
+            has_map_actions = False
+            for row in rows:
+                value = _vnf_lltq_partial_value(row.get("action_strs", []))
+                mapped = _VNF_LLTQ_WEEKEND_MAP_LABELS.get(value)
+                if not mapped:
+                    continue
+                has_map_actions = True
+                row["_category"] = "castle"
+                row["_decision_point"] = True
+                label = row.get("label", "")
+                if label != mapped:
+                    row["original_label"] = label
+                    row["label"] = mapped
+            if has_map_actions:
+                for row in rows:
+                    if row.get("label", "") in ("Hide Tooltips", "Show Tooltips", "Mood"):
+                        row["_category"] = "options"
+            return has_map_actions
+
         def _vnf_lltq_label_weekend_map(per_screen):
             """Expose LLtQ weekend map mood effects from stable action values."""
             for scr in per_screen:
-                has_map_actions = False
-                for btn in scr.get("buttons", []):
-                    value = _vnf_lltq_partial_value(btn.get("action_strs", []))
-                    mapped = _VNF_LLTQ_WEEKEND_MAP_LABELS.get(value)
-                    if not mapped:
-                        continue
-                    has_map_actions = True
-                    # Each activity is the weekend's decision: a rewind to a
-                    # choice returns to this map.
-                    btn["_category"] = "castle"
-                    btn["_decision_point"] = True
-                    label = btn.get("label", "")
-                    if label == mapped:
-                        continue
-                    btn["original_label"] = label
-                    btn["label"] = mapped
-                if not has_map_actions:
-                    continue
-                for btn in scr.get("buttons", []):
-                    label = btn.get("label", "")
-                    if label in ("Hide Tooltips", "Show Tooltips", "Mood"):
-                        btn["_category"] = "options"
+                _vnf_lltq_annotate_weekend_rows(scr.get("buttons", []))
             return per_screen
 
         def _vnf_lltq_label_weekend_map_actions(actions, context):
             """Relabel fallback focus-list map actions after action collection."""
-            has_map_actions = False
-            for action in actions:
-                value = _vnf_lltq_partial_value(action.get("action_strs", []))
-                mapped = _VNF_LLTQ_WEEKEND_MAP_LABELS.get(value)
-                if mapped:
-                    has_map_actions = True
-                    label = action.get("label", "")
-                    if label != mapped:
-                        action["original_label"] = label
-                        action["label"] = mapped
-                    action["_category"] = "castle"
-                    action["_decision_point"] = True
-            if not has_map_actions:
-                return actions
-            for action in actions:
-                label = action.get("label", "")
-                if label in ("Hide Tooltips", "Show Tooltips", "Mood"):
-                    action["_category"] = "options"
+            _vnf_lltq_annotate_weekend_rows(actions)
             return actions
 
         _VNF_LLTQ_OUTFIT_LABELS = set(["outfit_page", "outfit_nofade_page"])
