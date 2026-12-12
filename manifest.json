@@ -47,8 +47,8 @@
         {
           "file": "long_live_the_queen/long_live_the_queen.rpy",
           "target": "vnf_long_live_the_queen.rpy",
-          "sha256": "6756c5eee638e19280f29c08c27b388271b095b36aa5206c5baf7ad5934e6133",
-          "requires_shim_api": 3
+          "sha256": "97022149c02551c86599feac1791c1172402a41ec85110251df4084d3a277c6e",
+          "requires_shim_api": 4
         }
       ]
     },

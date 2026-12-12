@@ -4,7 +4,7 @@
 ## screen/action metadata, not game source inspection.
 
 init -989 python:
-    if globals().get("_vnf_require_shim_api", lambda *args: False)(3, "Long Live the Queen"):
+    if globals().get("_vnf_require_shim_api", lambda *args: False)(4, "Long Live the Queen"):
 
         def _vnf_lltq_action_field(action_str):
             """Extract a SetField field name from a rendered action string."""
@@ -263,6 +263,15 @@ init -989 python:
             for scr in per_screen:
                 _vnf_lltq_annotate_weekend_rows(scr.get("buttons", []))
             return per_screen
+
+        def _vnf_lltq_is_weekend_map(rows):
+            """Whether the published decision rows are the weekend map.
+
+            The map's activities are drawn one interaction before the
+            weekend question (seen ~1.5 s apart in a run's bridge log).
+            """
+            return any(_vnf_lltq_partial_value(row.get("action_strs", [])) in _VNF_LLTQ_WEEKEND_MAP_LABELS
+                       for row in rows)
 
         def _vnf_lltq_label_weekend_map_actions(actions, context):
             """Relabel fallback focus-list map actions after action collection."""
@@ -826,6 +835,9 @@ init -989 python:
             "skills_this_week": "This week"})
         _vnf_add_alias_provider(_vnf_lltq_original_label_aliases, priority=50)
         _vnf_add_action_transform(_vnf_lltq_label_weekend_map_actions, priority=20)
+        # Act and wait replies on the weekend map read on for its question
+        # (up to 3 s) instead of showing the activities without it.
+        _vnf_expect_text_after(_vnf_lltq_is_weekend_map, 3)
         _vnf_add_action_transform(_vnf_lltq_label_outfit_menu, priority=21)
         _vnf_register_label_callback(_vnf_lltq_on_label)
         _vnf_add_action_transform(_vnf_lltq_hide_help_chrome, priority=24)

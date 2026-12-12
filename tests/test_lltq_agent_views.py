@@ -14,6 +14,8 @@
 - The Skills info block lists each skill group's bonus first.
 - Skip Ahead is listed as UI, not as a numbered option.
 - Done names the classes it keeps from last week.
+- Replies on the weekend map read on for its question, which follows the
+  activities by about 1.5 s.
 """
 from pathlib import Path
 import textwrap
@@ -29,7 +31,7 @@ def load(store=None, screens=(), input_hook=True, layer=None):
     """Run the adapter's init block against recording stubs."""
     layer = [] if layer is None else layer
     registered = dict(screen=[], action=[], categories={}, labels=[], inputs=[], events=[], narration=[],
-                      info={}, periodic=[])
+                      info={}, periodic=[], text_follows=[])
     shown = set(screens)
     ns = dict(
         renpy=NS(store=store or NS(), get_screen=lambda tag: tag in shown,
@@ -54,6 +56,8 @@ def load(store=None, screens=(), input_hook=True, layer=None):
         _vnf_publish_narration=lambda text: registered['narration'].append(text) or True,
         _vnf_register_info_block=lambda name, header, **kwargs: registered['info'].__setitem__(
             name, dict(kwargs, header=header)) or True,
+        _vnf_expect_text_after=lambda target, seconds: registered['text_follows'].append(
+            (target, seconds)) or True,
     )
     if input_hook:
         ns['_vnf_add_input_control_transform'] = lambda fn, priority=50: registered['inputs'].append(fn)
@@ -119,6 +123,21 @@ def test_weekend_activities_are_castle_decisions_however_labelled():
     actions = ns['_vnf_lltq_label_weekend_map_actions'](
         [dict(label='Court', action_strs=['Partial value=court'])], {})
     assert actions[0]['_category'] == 'castle' and actions[0]['_decision_point'] is True
+
+
+def test_the_weekend_map_waits_for_its_question():
+    """The activities are drawn one interaction before the weekend question
+    (about 1.5 s apart in a run's bridge log): the map is declared, with a
+    3 s bound, and nothing else is."""
+    ns = load()
+    [(predicate, seconds)] = ns['_registered']['text_follows']
+    assert seconds == 3
+    weekend = [dict(id='_focus_list:Garden', screen='_focus_list', action_strs=['Partial value=garden']),
+               dict(id='_focus_list:Mood', screen='_focus_list', action_strs=['Function'])]
+    assert predicate(weekend) is True
+    assert predicate(weekend[1:]) is False
+    assert predicate([dict(id='class_chooser:Done', screen='class_chooser', action_strs=['Return'])]) is False
+    assert predicate([dict(id='x', screen='x')]) is False
 
 
 def test_chooser_lists_are_compact_and_say_how_to_act():
