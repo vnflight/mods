@@ -124,3 +124,15 @@ def test_only_timers_verified_cosmetic_are_exempt():
     screens = [node.args[0].value for node in calls]
     assert sorted(screens) == ['achievements', 'notify', 'quick_menu']
     assert all(isinstance(node.args[1].value, str) and node.args[1].value for node in calls)
+
+
+def test_travel_and_navigation_are_never_folded():
+    # Act replies may fold a section; the way out of a place stays shown.
+    collapse = {}
+    for node in ast.walk(module()):
+        if (isinstance(node, ast.Call) and getattr(node.func, 'id', None) == '_vnf_register_button_category'
+                and isinstance(node.args[0], ast.Constant)):
+            keywords = {k.arg: k.value.value for k in node.keywords if isinstance(k.value, ast.Constant)}
+            collapse[node.args[0].value] = keywords.get('collapse', 'open')
+    assert collapse['map'] == 'never' and collapse['navigation'] == 'never'
+    assert {name for name, value in collapse.items() if value != 'open'} == {'map', 'navigation'}

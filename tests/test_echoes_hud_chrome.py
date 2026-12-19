@@ -64,3 +64,25 @@ def test_a_section_header_goes_when_all_its_rows_are_duplicates():
         "STATION STATUS", "SIGNAL  85%", "PASSIVE RUNS", "ORIGIN SWEEP  13%"]}
     transform([scr])
     assert scr["texts"] == ["PASSIVE RUNS", "ORIGIN SWEEP  13%"]
+
+
+def test_observatory_map_omits_decoration_without_changing_travel_or_other_screens():
+    labels = ["AETHON OBSERVATORY", "STORM ROUTING MAP // INTERNAL ACCESS ONLY",
+              "ARRAY", "GANTRY", "CENTRAL", "CORRIDOR", "Select station section"]
+    buttons = [{"label": label, "_category": "map", "index": i}
+               for i, label in enumerate(("HABITAT", "LAB (current)", "COMMS"), 1)]
+    station = dict(_tag="observatory_map", texts=labels[:], buttons=[dict(b) for b in buttons],
+                   _text_sections=[1] * 7, _text_paths=[(i,) for i in range(7)])
+    other = [dict(_tag=tag, texts=labels[:]) for tag in ("say", "nvl", "star_map_screen")]
+    transform([station] + other)
+    assert station["texts"] == station["_text_sections"] == station["_text_paths"] == []
+    assert station["buttons"] == buttons
+    assert all(row["texts"] == labels for row in other)
+
+
+def test_map_filter_keeps_unfamiliar_rows_and_their_paths():
+    scr = dict(_tag="observatory_map", texts=["ARRAY\nGANTRY", "New route available", "CORRIDOR"],
+               _text_sections=[1, 2, 3], _text_paths=[(1,), (2,), (3,)])
+    transform([scr])
+    assert scr["texts"] == ["New route available"]
+    assert scr["_text_sections"] == [2] and scr["_text_paths"] == [(2,)]

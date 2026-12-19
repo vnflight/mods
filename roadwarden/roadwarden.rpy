@@ -1454,16 +1454,15 @@ init -989 python:
         _vnf_add_screen_transform(_vnf_roadwarden_label_map_buttons, priority=9)
 
         # -- Roadwarden interaction aliases --
-        # Travel and Map refer to the same HUD slot but appear in
-        # different game contexts.  Register both as aliases so either
-        # name works regardless of which is currently visible.
+        # Travel and Map share one HUD slot. Travel opens the map to travel;
+        # Map, shown while a conversation is open, opens it read-only. So
+        # "Map" also names Travel, but "Travel" never names Map: travelling
+        # from a conversation is not possible, and the refusal lists Map.
         def _vnf_roadwarden_aliases(interactions):
             for itr in interactions:
                 label = itr.get("display_label", "")
                 if label == "Travel":
                     itr.setdefault("aliases", []).append("Map")
-                elif label == "Map":
-                    itr.setdefault("aliases", []).append("Travel")
                 elif label == "Sleep":
                     itr.setdefault("aliases", []).append("Seek Shelter")
                 elif label == "Seek Shelter":
@@ -1728,12 +1727,34 @@ init -989 python:
         _vnf_register_button_category("shop", "SHOP")
         # Numbered like topics: destination labels such as
         # "↖ [map: unexplored — 1h00m]" are long to copy exactly.
-        _vnf_register_button_category("map", "MAP")
+        # Travel and navigation are always shown in replies: a reader
+        # must not lose the way out of a place by closing them.
+        _vnf_register_button_category("map", "MAP", collapse="never")
+        _vnf_register_button_category("navigation", "NAVIGATION", collapse="never")
         _vnf_register_button_category("wait_for", "WAIT FOR...")
         _vnf_register_button_category("wait_until", "WAIT UNTIL...")
         _vnf_register_button_category("rest_free", "SLEEP (FREE)")
         _vnf_register_button_category("rest_paid", "RENT A BED")
         _vnf_register_button_category("rest_util", "OPTIONS")
+
+        # The info tool's blocks over the flat stats _vnf_get_inventory_stats()
+        # publishes: the character sheet and the day, with display names for
+        # the game's variable names. Whatever no block lists stays in STATS.
+        _vnf_register_info_block(
+            "rw_character", "Character", parent="STATS",
+            keys=["pc_class", "pc_hp", "max_hp", "mana", "max_mana", "pc_food", "armor",
+                  "appearance", "cleanliness", "pc_religion", "pc_goal", "coins"],
+            labels={"pc_class": "Class", "pc_hp": "HP", "max_hp": "Max HP", "mana": "Mana",
+                    "max_mana": "Max mana", "pc_food": "Food", "armor": "Armor",
+                    "appearance": "Appearance", "cleanliness": "Cleanliness",
+                    "pc_religion": "Religion", "pc_goal": "Goal", "coins": "Coins"})
+        _vnf_register_info_block(
+            "rw_day", "Time and place", parent="STATS",
+            keys=["day", "_time_display", "hour", "weather", "location", "pc_area", "timescreen"],
+            labels={"day": "Day", "_time_display": "Daylight", "hour": "Hour",
+                    "weather": "Weather", "location": "Location", "pc_area": "Area id",
+                    "timescreen": "Travel map mode"})
+        _vnf_register_info_block("STATS", "STATS", labels={"inventory_count": "Items held"})
 
         # Register section depths for tree-based grouping.
         # Tree at depth 5: two MultiBoxes (text columns, button columns).
@@ -2146,9 +2167,18 @@ init -989 python:
                 cleaned = []
                 _buy_idx = 0
                 _pay_idx = 0
+                has_sales = False
                 for b in scr.get("buttons", []):
                     _is_null = b.get("actions", []) == ["NullAction"]
                     lbl = b.get("label", "")
+                    # A Sell offer can be drawn even without enough goods.
+                    # Keep its quantity and price, but never offer a no-op as a click.
+                    if lbl.startswith(("Sell ", "Sell:")):
+                        has_sales = True
+                        if all(a in ("NullAction", "None", "none") for a in b.get("actions", [])):
+                            b["is_disabled"] = True
+                        cleaned.append(b)
+                        continue
                     # NullAction icon buttons with no label — pure noise.
                     if (_is_null and not lbl.startswith("Buy")
                             and not lbl.startswith("Pay")):
@@ -2252,6 +2282,10 @@ init -989 python:
                                 b["label"] = "Buy {}: {}".format(_name, _price)
                     cleaned.append(b)
                 scr["buttons"] = cleaned
+                if has_sales and not (_n_buy or _pay_idx):
+                    # Each tile has a name, not a name/description pair.
+                    scr["texts"].extend(descs)
+                    continue
                 # A bundle's product is not guessed; its description is here.
                 scr["texts"].extend(_vnf_roadwarden_shop_offer_lines(
                     _rows, descs, _n_buy if _is_col_major else 0))
@@ -4369,7 +4403,6 @@ init -989 python:
             pc_class = getattr(renpy.store, "pc_class", None)
             if isinstance(pc_class, str):
                 stats["pc_class"] = pc_class
-                stats["pc_class_desc"] = pc_class
 
             # Vitality (health)
             pc_hp = getattr(renpy.store, "pc_hp", None)
@@ -4380,15 +4413,15 @@ init -989 python:
                 stats["pc_hp"] = pc_hp
                 stats["max_hp"] = max_hp
                 if pc_hp == 0:
-                    stats["hp_desc"] = "critical - you are at death's door"
+                    stats["pc_hp_desc"] = "critical - you are at death's door"
                 elif pc_hp == 1:
-                    stats["hp_desc"] = "low - severely weakened"
+                    stats["pc_hp_desc"] = "low - severely weakened"
                 elif pc_hp == 2:
-                    stats["hp_desc"] = "moderate - battered but functional"
+                    stats["pc_hp_desc"] = "moderate - battered but functional"
                 elif pc_hp == 3:
-                    stats["hp_desc"] = "good - reasonably healthy"
+                    stats["pc_hp_desc"] = "good - reasonably healthy"
                 elif pc_hp >= 4:
-                    stats["hp_desc"] = "excellent - in peak condition"
+                    stats["pc_hp_desc"] = "excellent - in peak condition"
 
             # Mana (mage class only)
             mana = getattr(renpy.store, "mana", None)
@@ -4402,13 +4435,13 @@ init -989 python:
             if pc_food is not None:
                 stats["pc_food"] = pc_food
                 if pc_food == 0:
-                    stats["food_desc"] = "starving - desperately hungry"
+                    stats["pc_food_desc"] = "starving - desperately hungry"
                 elif pc_food == 1:
-                    stats["food_desc"] = "hungry - stomach growling"
+                    stats["pc_food_desc"] = "hungry - stomach growling"
                 elif pc_food == 2:
-                    stats["food_desc"] = "satisfied - full and content"
+                    stats["pc_food_desc"] = "satisfied - full and content"
                 elif pc_food >= 3:
-                    stats["food_desc"] = "stuffed - more than full"
+                    stats["pc_food_desc"] = "stuffed - more than full"
 
             # Character goal
             pc_goal = getattr(renpy.store, "pc_goal", None)
@@ -4562,7 +4595,7 @@ init -989 python:
             if _is_mage and mana is not None:
                 _parts.append("Mana {}/5".format(mana))
 
-            # Same words as the food_desc stat (not "Food: full" vs "stuffed").
+            # Same words as the pc_food_desc stat (not "Food: full" vs "stuffed").
             _food_labels = {0: "starving", 1: "hungry", 2: "satisfied"}
             _fl = _food_labels.get(pc_food, "stuffed" if pc_food and pc_food >= 3 else "?")
             _parts.append("Food: {}".format(_fl))

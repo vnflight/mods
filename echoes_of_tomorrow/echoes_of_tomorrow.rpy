@@ -419,13 +419,31 @@ init -989 python:
                 _eot_ovr, _VNF_EOT_CONTENT_OVERLAY_NAMES[_eot_ovr])
 
         def _vnf_eot_hud_chrome_text(per_screen):
-            """Omit duplicate meters, not incident/progress rows or story text."""
+            """Omit map decorations and duplicate meters, preserving story and incidents."""
             import re
+
+            def keep_rows(scr, texts, keep):
+                if len(keep) != len(texts):
+                    scr["texts"] = [texts[i] for i in keep]
+                    for key in ("_text_sections", "_text_paths"):
+                        metadata = scr.get(key) or []
+                        scr[key] = ([metadata[i] for i in keep]
+                                    if len(metadata) == len(texts) else [])
+
             headers = (
                 "AETHON OBSERVATORY  //  PERSONAL LOG",
                 "AETHON OBSERVATORY  //  STATION ADVISORY",
             )
             for scr in per_screen:
+                if scr.get("_tag") == "observatory_map":
+                    # The MAP controls already name the destinations. A label
+                    # can span several lines in a single Text displayable.
+                    decorations = ("AETHON OBSERVATORY", "STORM ROUTING MAP // INTERNAL ACCESS ONLY",
+                                   "ARRAY", "GANTRY", "CENTRAL", "CORRIDOR", "Select station section")
+                    texts = scr.get("texts") or []
+                    keep_rows(scr, texts, [i for i, text in enumerate(texts)
+                              if any(line.strip() not in decorations for line in text.splitlines())])
+                    continue
                 if scr.get("_tag") not in ("observatory_hud", "nvl", "say"):
                     continue
                 texts = scr.get("texts") or []
@@ -462,12 +480,7 @@ init -989 python:
                     if any(start < i < end for i in keep):
                         keep.append(start)
                 keep.sort()
-                if len(keep) != len(texts):
-                    scr["texts"] = [texts[i] for i in keep]
-                    for key in ("_text_sections", "_text_paths"):
-                        metadata = scr.get(key) or []
-                        scr[key] = ([metadata[i] for i in keep]
-                                    if len(metadata) == len(texts) else [])
+                keep_rows(scr, texts, keep)
             return per_screen
 
         _vnf_add_screen_transform(_vnf_eot_hud_chrome_text, priority=11)

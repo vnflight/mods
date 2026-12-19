@@ -1,4 +1,4 @@
-"""Paired actual adapter getter -> GameState -> public JSON/brief state."""
+"""Paired actual adapter getter -> GameState -> public info JSON and the state status line."""
 import os
 import sys
 from pathlib import Path
@@ -13,7 +13,14 @@ from paired_core import core_root
 CORE = core_root()
 sys.path.insert(0, str(Path(CORE) / 'src'))
 from vnflight.bridge import GameState
-from vnflight.format import build_state_data, format_state_text
+from vnflight.format import build_state_data, format_state_text, run_info
+from vnflight.info import build_info_tree, render_info
+
+
+def public_stats(raw):
+    """The STATS rows info(format="json") returns, by label."""
+    node = render_info(build_info_tree(run_info(raw)), 'STATS', 'json')
+    return {row['label']: row['value'] for row in node['rows']}
 
 
 @pytest.mark.parametrize('daylength,quarters,raw,expected', [
@@ -29,7 +36,7 @@ def test_actual_public_state_contains_current_clock_or_exact_raw_fallback(daylen
     game.push_event(dict(type='narration', text='Owned clock projection'))
     game.push_event(dict(type='game_state', stats=stats, inventory=inventory, interactions=[]))
     data = build_state_data(game.get_state())
-    public = format_state_text(data, fmt='json')
+    public = dict(stats=public_stats(game.get_state()))
     brief = format_state_text(data)
     available = not expected.startswith('Hour ')
     assert ('hour' in public['stats']) is (not available)
@@ -51,6 +58,6 @@ def test_public_valid_missing_valid_transition_drops_obsolete_fallback_key():
         store.quarters = quarters
         inventory, stats = read()
         game.push_event(dict(type='game_state', stats=stats, inventory=inventory, interactions=[]))
-        rows.append(format_state_text(build_state_data(game.get_state()), fmt='json'))
+        rows.append(dict(stats=public_stats(game.get_state())))
     assert ['hour' in row['stats'] for row in rows] == [False, True, False]
     assert rows[1]['stats']['hour'] == 0

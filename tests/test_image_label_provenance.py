@@ -44,7 +44,7 @@ def test_roadwarden_generated_image_labels_are_semantic_but_authored_labels_surv
 @pytest.mark.parametrize('source', ['image', 'text', 'alt', 'action_value', 'action_hint', 'adapter', None])
 def test_lltq_function_menu_keeps_authored_labels(source):
     ns = transforms('long_live_the_queen', ['_vnf_lltq_jump_label', '_vnf_lltq_sidebar_label',
-                    '_vnf_lltq_label_sidebar'], _VNF_LLTQ_SIDEBAR_LABELS={})
+                    '_vnf_lltq_label_sidebar'], _VNF_LLTQ_SIDEBAR_LABELS={}, _VNF_LLTQ_PAGE_SCREENS={})
     label = '[Image: gui/menu.png]'
     row = dict(label=label, _label_source=source, actions=['Function'], action_strs=['function'])
     result = ns['_vnf_lltq_label_sidebar']([dict(_tag='sidebar', buttons=[row])])

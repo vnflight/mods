@@ -84,7 +84,7 @@ def test_observation_hooks_have_no_handler_that_returns_or_swallows():
         for name in names & set(fns):
             hooks[(path.name, name)] = fns[name]
     assert sum(name == '_vnf_get_inventory_stats' for _, name in hooks) == 3
-    assert ('long_live_the_queen.rpy', '_vnf_lltq_screen_summary') in hooks
+    assert ('long_live_the_queen.rpy', '_vnf_lltq_skill_summary') in hooks
     assert ('roadwarden_progress.rpy', '_rw_hidden_stats') in hooks
     for key, fn in hooks.items():
         for handler in (n for n in ast.walk(fn) if isinstance(n, ast.ExceptHandler)):

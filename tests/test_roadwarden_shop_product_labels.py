@@ -154,3 +154,18 @@ def test_each_offer_is_named_from_its_own_tree_row(order):
     # middle service after the first item ("Pay for Food Rations: 2").
     labels = {b['label'] for b in _row_shop(order)['buttons']}
     assert labels == {'Buy Food Rations (+2): 1', 'Pay for Hot Supper: 2', 'Buy laces: 3'}
+
+
+@pytest.mark.parametrize("stocked", [False, True])
+def test_sale_tiles_show_the_terms_even_when_the_player_cannot_sell(stocked):
+    close = dict(label="[unlabelled]", actions=["Hide", "Jump"])
+    icon = dict(label="[unlabelled]", actions=["NullAction"], _label_source="image")
+    sale = dict(label="Sell 3 loaves\nfor 1", actions=["SetField", "Notify"] if stocked else ["NullAction"],
+                _native_locator=("shopscreen", 4), is_disabled=False)
+    other = dict(label="Sell 2 beans\nfor 1", actions=["NullAction"], is_disabled=True)
+    result = shop(["Bread", "Beans"], [close, icon, sale, other])
+    assert result["texts"][1:] == ["Bread", "Beans"]
+    exit_row, first, second = result["buttons"]
+    assert exit_row["label"] == "[close shop]"
+    assert first == dict(sale, is_disabled=not stocked)
+    assert second == other
