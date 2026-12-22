@@ -8,6 +8,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -22,13 +23,30 @@ sys.path[:0] = [str(Path(CORE)/'tests'), str(Path(CORE)/'src')]
 from test_autoskip_handover import pipeline
 from test_shim_static import function_node, parse_shim_python
 from test_visible_action_scrape import Button, ChoiceReturn, Container
-from test_observation_followup import ImageButton
 from vnflight import handlers
 from vnflight.format import build_state_data, format_state_text
 
 
 class NullAction:
     pass
+
+
+class Function:
+    pass
+
+
+class ImageButton:
+    """An SDK-shaped image button whose picture is its only label."""
+
+    def __init__(self, alt=None, filename='map/town.png'):
+        self.style = SimpleNamespace(alt=alt)
+        self.state_children = {'idle_': SimpleNamespace(filename=filename)}
+        self.children, self.child = [], None
+        self.action = Function()
+        self.focusable = True
+
+    def is_sensitive(self):
+        return True
 
 
 def trace(labels, active, null_kind='null', check_act=False):
