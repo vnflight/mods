@@ -3794,9 +3794,11 @@ init -989 python:
                             continue
                         if isinstance(right, ast.Name) and right.id == "at":
                             left, right = right, left
+                        # A string literal holds "value", or "s" on Python 2.
+                        literal = right.value if hasattr(right, "value") else getattr(right, "s", None)
                         if (isinstance(left, ast.Name) and left.id == "at"
-                                and isinstance(right, ast.Str)):
-                            result.add(right.s)
+                                and isinstance(literal, (type(""), type(u"")))):
+                            result.add(literal)
                 return result
             try:
                 tree = ast.parse(condition, mode="eval")

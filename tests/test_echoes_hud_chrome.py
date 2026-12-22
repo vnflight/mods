@@ -6,10 +6,10 @@ import textwrap
 
 SOURCE = (Path(__file__).resolve().parents[1] / "echoes_of_tomorrow" / "echoes_of_tomorrow.rpy").read_text(encoding="utf-8")
 TREE = ast.parse(textwrap.dedent(SOURCE.split("init -989 python:\n", 1)[1]))
-FUNCTION = next(n for n in ast.walk(TREE)
-                if isinstance(n, ast.FunctionDef) and n.name == "_vnf_eot_hud_chrome_text")
+FUNCTIONS = [n for n in ast.walk(TREE) if isinstance(n, ast.FunctionDef)
+             and n.name in ("_vnf_eot_keep_rows", "_vnf_eot_hud_chrome_text")]
 namespace = {}
-exec(compile(ast.Module(body=[FUNCTION], type_ignores=[]), "<echoes adapter>", "exec"), namespace)
+exec(compile(ast.Module(body=FUNCTIONS, type_ignores=[]), "<echoes adapter>", "exec"), namespace)
 transform = namespace["_vnf_eot_hud_chrome_text"]
 
 

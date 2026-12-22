@@ -11,7 +11,7 @@
         {
           "file": "echoes_of_tomorrow/echoes_of_tomorrow.rpy",
           "target": "vnf_inventory_stats.rpy",
-          "sha256": "f1b25830bc6058b7ba1f20fb6f91ad7be5e6e1832c2202d93e48cf5950520c2a",
+          "sha256": "860612a0ed01e6fbc8c7b8e7138b0949af2406d29481a9336a3dbca8ca2e513b",
           "requires_shim_api": 1
         },
         {
@@ -29,7 +29,7 @@
         {
           "file": "echoes_of_tomorrow/echoes_of_tomorrow.rpy",
           "target": "vnf_inventory_stats.rpy",
-          "sha256": "f1b25830bc6058b7ba1f20fb6f91ad7be5e6e1832c2202d93e48cf5950520c2a",
+          "sha256": "860612a0ed01e6fbc8c7b8e7138b0949af2406d29481a9336a3dbca8ca2e513b",
           "requires_shim_api": 1
         },
         {
@@ -71,12 +71,12 @@
           "file": "roadwarden/roadwarden.rpy",
           "requires_shim_api": 1,
           "target": "vnf_inventory_stats.rpy",
-          "sha256": "88a6b2552429959b1ef0c539aa4a46c517eeea71ae5eb81dcd5c00907eb776db"
+          "sha256": "8677549e8d96e798ca414e8520ad75d4a701cd926781d054619be657a57ff267"
         },
         {
           "file": "roadwarden/roadwarden_progress.rpy",
           "target": "vnf_roadwarden_progress.rpy",
-          "sha256": "4c8fe9c36bfa43c249446fe4772345aa73a4a00f4635d0a79f0bb2d91f3ac10d",
+          "sha256": "68d20ec426898c103d27428f04cbcf2fe50e436427871ed0d1f82cd0613e6ccb",
           "requires_shim_api": 1
         }
       ]

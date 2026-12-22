@@ -222,10 +222,11 @@ init -989 python:
 
                     elif action == "remove":
                         name = item if isinstance(item, basestring) else item.get("name", str(item)) if _vnf_is_mapping(item) else str(item)
-                        before = len(staged)
-                        # Remove entries that match exactly or contain the search string
-                        staged = [e for e in staged if name not in e]
-                        removed += before - len(staged)
+                        if name:  # Every entry contains the empty string.
+                            before = len(staged)
+                            # Remove entries that match exactly or contain the search string
+                            staged = [e for e in staged if name not in e]
+                            removed += before - len(staged)
 
                     elif action == "clear":
                         removed += len(staged)
@@ -418,18 +419,20 @@ init -989 python:
             _vnf_set_screen_display_name(
                 _eot_ovr, _VNF_EOT_CONTENT_OVERLAY_NAMES[_eot_ovr])
 
+        def _vnf_eot_keep_rows(scr, texts, keep):
+            """Keep these text rows, each with its own section and path."""
+            if len(keep) != len(texts):
+                scr["texts"] = [texts[i] for i in keep]
+                for key in ("_text_sections", "_text_paths"):
+                    metadata = scr.get(key) or []
+                    scr[key] = ([metadata[i] for i in keep]
+                                if len(metadata) == len(texts) else [])
+
         def _vnf_eot_hud_chrome_text(per_screen):
             """Omit map decorations and duplicate meters, preserving story and incidents."""
             import re
 
-            def keep_rows(scr, texts, keep):
-                if len(keep) != len(texts):
-                    scr["texts"] = [texts[i] for i in keep]
-                    for key in ("_text_sections", "_text_paths"):
-                        metadata = scr.get(key) or []
-                        scr[key] = ([metadata[i] for i in keep]
-                                    if len(metadata) == len(texts) else [])
-
+            keep_rows = _vnf_eot_keep_rows
             headers = (
                 "AETHON OBSERVATORY  //  PERSONAL LOG",
                 "AETHON OBSERVATORY  //  STATION ADVISORY",
@@ -1195,10 +1198,10 @@ init -989 python:
                 # Step 1: exact dedup (preserve order).
                 seen = set()
                 unique = []
-                for t in texts:
+                for i, t in enumerate(texts):
                     if t not in seen:
                         seen.add(t)
-                        unique.append(t)
+                        unique.append(i)
                 # The content modals are not cumulative renderers: their panels
                 # draw a fixed body once. Containment dedup there is destructive
                 # (an evidence entry that is a prefix of a longer one, or a tile
@@ -1207,20 +1210,20 @@ init -989 python:
                 if scr.get("_tag", "") in (
                         _VNF_EOT_CONTENT_OVERLAYS
                         | set(("power_allocation_screen",))):
-                    scr["texts"] = unique
+                    _vnf_eot_keep_rows(scr, texts, unique)
                     continue
                 # Step 2: remove entries that are contained in a later entry.
                 # This catches both prefix chains and substring containment.
                 result = []
-                for i, t in enumerate(unique):
+                for n, i in enumerate(unique):
                     contained = False
-                    for j in range(i + 1, len(unique)):
-                        if t in unique[j]:
+                    for j in unique[n + 1:]:
+                        if texts[i] in texts[j]:
                             contained = True
                             break
                     if not contained:
-                        result.append(t)
-                scr["texts"] = result
+                        result.append(i)
+                _vnf_eot_keep_rows(scr, texts, result)
             return per_screen
 
         _vnf_add_screen_transform(_vnf_eot_text_dedup, priority=15)
@@ -1519,8 +1522,11 @@ init -989 python:
                 label = _VNF_EOT_AUDIT_DATASET_LABELS.get(
                     getattr(renpy.store, "audit_focus", None))
                 if label:
-                    scr["texts"] = ["DATASET ARMED: {}".format(label)] + (
-                        scr.get("texts") or [])
+                    texts = scr.get("texts") or []
+                    for key, row in (("_text_sections", 0), ("_text_paths", ())):
+                        metadata = scr.get(key) or []
+                        scr[key] = [row] + metadata if len(metadata) == len(texts) else []
+                    scr["texts"] = ["DATASET ARMED: {}".format(label)] + texts
             return per_screen
 
         _vnf_add_screen_transform(_vnf_eot_audit_armed_status, priority=12)

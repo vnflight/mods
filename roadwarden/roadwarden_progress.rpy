@@ -775,6 +775,34 @@ init -989 python:
 
         _vnf_register_label_callback(_vnf_rw_chronicle_on_label)
 
+        def _vnf_rw_chronicle_on_event(event):
+            """Follow the timeline when a load or a rollback resumes the game.
+
+            A load may enter any other run, so nothing seen before it counts.
+            A rollback stays in this run: it keeps what is still true with its
+            day, and the achievements, which the game does not take back.
+            """
+            if event.get("type") != "game_resumed":
+                return
+            if event.get("reason") != "rollback":
+                _vnf_rw_chronicle_reset()
+                return
+            _kept = []
+            for _row in _vnf_rw_chronicle["milestones"]:
+                try:
+                    _holds = bool(_vnf_rw_progress_graph[_row["node"]]["check"]())
+                except Exception:
+                    _holds = False
+                if _holds:
+                    _kept.append(_row)
+            _vnf_rw_chronicle["milestones"][:] = _kept
+            _vnf_rw_chronicle_seen.clear()
+            for _row in _kept:
+                _vnf_rw_chronicle_seen.add(_row["node"])
+            _vnf_rw_chronicle_last_day[0] = _vnf_rw_chronicle_day()
+
+        _vnf_add_event_hook(_vnf_rw_chronicle_on_event)
+
         def _vnf_rw_chronicle_sample(force=False):
             """Record newly-crossed progress-graph nodes with day stamps."""
             now = _rw_time.time()

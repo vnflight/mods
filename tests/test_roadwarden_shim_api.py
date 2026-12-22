@@ -1,5 +1,6 @@
 """The adapter calls the supported shim API, never a partial queue write."""
 import ast
+import functools
 import json
 from pathlib import Path
 import textwrap
@@ -9,7 +10,9 @@ import unittest
 SOURCE = Path(__file__).resolve().parents[1] / 'roadwarden/roadwarden.rpy'
 
 
+@functools.lru_cache(maxsize=None)
 def module(guarded=False):
+    """The adapter's syntax tree, parsed once: callers read it, never edit it."""
     source = SOURCE.read_text(encoding='utf-8')
     block = source.split('init -989 python:\n', 1)[1].split('\ninit ', 1)[0]
     tree = ast.parse('\n'.join(line[4:] if line.startswith('    ') else line
@@ -155,3 +158,32 @@ class ChronicleRuntimeTests(unittest.TestCase):
         ns['_vnf_rw_chronicle_on_label']('start')
         self.assertEqual(ns['_vnf_rw_chronicle']['milestones'], [])
         self.assertEqual(ns['_vnf_rw_chronicle_last_day'], [3])
+
+    def resumed(self, event):
+        """The chronicle after this event: one milestone still true, one undone."""
+        path = SOURCE.with_name('roadwarden_progress.rpy')
+        block = path.read_text(encoding='utf-8').split('init -989 python:\n', 1)[1]
+        names = {'_vnf_rw_chronicle_reset', '_vnf_rw_chronicle_on_event'}
+        nodes = [n for n in ast.walk(ast.parse(textwrap.dedent(block)))
+                 if isinstance(n, ast.FunctionDef) and n.name in names]
+        camp, banished = ({'node': name, 'day': day} for name, day in (('camp', 4), ('banished', 9)))
+        ns = {'_vnf_rw_chronicle': {'milestones': [camp, banished], 'achievements': ['quest']},
+              '_vnf_rw_chronicle_seen': {'camp', 'banished'}, '_vnf_rw_chronicle_last_day': [9],
+              '_vnf_rw_chronicle_day': lambda: 9,
+              '_vnf_rw_progress_graph': {'camp': {'check': lambda: True}, 'banished': {'check': lambda: False}}}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), 'exec'), ns)
+        ns['_vnf_rw_chronicle_on_event'](event)
+        return ns['_vnf_rw_chronicle'], ns['_vnf_rw_chronicle_seen'], camp, banished
+
+    def test_a_load_on_the_same_day_starts_the_chronicle_again(self):
+        chronicle, seen, _, _ = self.resumed({'type': 'game_resumed', 'reason': 'load'})
+        self.assertEqual((chronicle, seen), ({'milestones': [], 'achievements': []}, set()))
+
+    def test_a_rollback_drops_only_the_milestones_it_undid(self):
+        chronicle, seen, camp, _ = self.resumed({'type': 'game_resumed', 'reason': 'rollback'})
+        self.assertEqual((chronicle, seen), ({'milestones': [camp], 'achievements': ['quest']}, {'camp'}))
+
+    def test_a_finished_run_keeps_its_chronicle_at_the_title(self):
+        chronicle, seen, camp, banished = self.resumed({'type': 'left_to_title'})
+        self.assertEqual((chronicle, seen), ({'milestones': [camp, banished], 'achievements': ['quest']},
+                                             {'camp', 'banished'}))

@@ -176,17 +176,37 @@ def test_echoes_invalid_debug_writes_change_nothing():
     assert store.evidence_log == ['A lead'] and store.trust_signal == 0
     assert ns['_vnf_apply_inventory_changes']([dict(action='add', item='B lead')])['success'] is True
     assert store.evidence_log == ['A lead', 'B lead']
+    assert ns['_vnf_apply_inventory_changes']([dict(action='remove', item='')])['success'] is True
+    assert store.evidence_log == ['A lead', 'B lead']  # No name matches no evidence.
+    assert ns['_vnf_apply_inventory_changes']([dict(action='remove', item='B lead')])['success'] is True
+    assert store.evidence_log == ['A lead']
     refused(echoes(['_vnf_apply_inventory_changes'], renpy=NS(store=NS()))['_vnf_apply_inventory_changes']([]),
             'operation_unavailable')
 
 
 def test_echoes_terminal_keeps_a_line_the_game_repeats():
     rows = ['[ARIA>] ...', '[elara>] Who is there?', '[ARIA>] ...', '[ARIA>] Wait.']
-    ns = echoes(['_vnf_eot_text_dedup'], _VNF_EOT_CONTENT_OVERLAYS=set())
+    ns = echoes(['_vnf_eot_keep_rows', '_vnf_eot_text_dedup'], _VNF_EOT_CONTENT_OVERLAYS=set())
     out = ns['_vnf_eot_text_dedup']([dict(_tag='echo_terminal_live', texts=list(rows)),
                                      dict(_tag='say', texts=['A', 'A', 'AB'])])
     assert out[0]['texts'] == rows
     assert out[1]['texts'] == ['AB']  # Cumulative dialogue pages are still collapsed.
+
+
+@pytest.mark.parametrize('content_overlay', [False, True])
+def test_echoes_rows_keep_their_own_section_and_path(content_overlay):
+    """One row added and one repeat dropped leave the count unchanged, so
+    unmoved sections and paths would pass for the wrong rows."""
+    ns = echoes(['_vnf_eot_keep_rows', '_vnf_eot_text_dedup', '_vnf_eot_audit_armed_status'],
+                _VNF_EOT_CONTENT_OVERLAYS={'station_audit_console'} if content_overlay else set(),
+                _VNF_EOT_AUDIT_DATASET_LABELS={'chen': 'Chen Profile'},
+                renpy=NS(store=NS(audit_focus='chen')))
+    screen = dict(_tag='station_audit_console', texts=['Datasets', 'Run', 'Run', 'Log'],
+                  _text_sections=[1, 2, 3, 4], _text_paths=[(1,), (2,), (3,), (4,)])
+    ns['_vnf_eot_text_dedup'](ns['_vnf_eot_audit_armed_status']([screen]))
+    assert screen['texts'] == ['DATASET ARMED: Chen Profile', 'Datasets', 'Run', 'Log']
+    assert screen['_text_sections'] == [0, 1, 2, 4]
+    assert screen['_text_paths'] == [(), (1,), (2,), (4,)]
 
 
 SHOP = {'_vnf_roadwarden_shop_transform', '_vnf_roadwarden_inventory_catalog',

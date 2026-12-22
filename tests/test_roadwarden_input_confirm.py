@@ -10,19 +10,19 @@ from hypothesis import given, settings, strategies as st
 
 from test_roadwarden_shim_api import module, SOURCE
 
-from paired_core import core_root
+from paired_core import core_function, core_root
 
 CORE = core_root()
 sys.path[:0] = [str(Path(CORE)/'tests'), str(Path(CORE)/'src')]
 from test_modal_reachability import engine
-from test_shim_static import exec_shim_nodes, function_node, parse_shim_python
+from test_shim_static import exec_shim_nodes
 from test_visible_action_scrape import Button, Container
 from sdk_action_bindings import install
 
 
 def fixture():
     e = engine(); ns = e.ns; sdk = install(ns)
-    exec_shim_nodes([function_node(parse_shim_python(), '_vnf_remember_command_result')], ns)
+    exec_shim_nodes([core_function('_vnf_remember_command_result')], ns)
     ns['_vnf_command_result_cache'], ns['_vnf_command_result_order'] = {}, []
     ns['_vnf_client'].push_event_sync = e.p.events.append
     root = e.add('confirm', label='Confirm')

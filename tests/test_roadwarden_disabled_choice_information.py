@@ -16,12 +16,11 @@ from hypothesis import given, settings, strategies as st
 
 from test_roadwarden_shim_api import module, SOURCE
 
-from paired_core import core_root
+from paired_core import core_function, core_root
 
 CORE = core_root()
 sys.path[:0] = [str(Path(CORE)/'tests'), str(Path(CORE)/'src')]
 from test_autoskip_handover import pipeline
-from test_shim_static import function_node, parse_shim_python
 from test_visible_action_scrape import Button, ChoiceReturn, Container
 from vnflight import handlers
 from vnflight.format import build_state_data, format_state_text
@@ -56,7 +55,7 @@ def trace(labels, active, null_kind='null', check_act=False):
     names = ['_vnf_roadwarden_categorize_buttons', '_vnf_roadwarden_drop_choice_buttons']
     exec(compile(ast.Module(body=[n for n in module().body if isinstance(n, ast.FunctionDef)
         and n.name in names], type_ignores=[]), str(SOURCE), 'exec'), ns)
-    helpers = ast.Module(body=[function_node(parse_shim_python(), name) for name in
+    helpers = ast.Module(body=[core_function(name) for name in
         ('_vnf_transform_drop_null_unlabelled', '_vnf_disabled_choice_is_rendered',
          '_vnf_unwrap_choice_value')], type_ignores=[])
     exec(compile(helpers, '<paired core helpers>', 'exec'), ns)
