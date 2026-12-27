@@ -4726,7 +4726,7 @@ init -989 python:
                 }
 
                 # Debug mode: expand whitelist with internal variables
-                if vnf_player.stat_mode == "debug" or not hasattr(vnf_player, 'stat_mode'):
+                if getattr(vnf_player, "stat_mode", "normal") == "debug":
                     allowed.update({
                         "pc_lies": (int, 0, None),
                         "pc_battlecounter": (int, 0, None),
@@ -4744,8 +4744,11 @@ init -989 python:
 
                     expected_type, lo, hi = allowed[name]
                     if expected_type is bool:
-                        value = bool(value)
+                        if not isinstance(value, bool):
+                            raise ValueError("{} must be a boolean".format(name))
                     elif expected_type is int:
+                        if isinstance(value, bool):
+                            raise ValueError("{} must be an integer".format(name))
                         value = int(value)
                         if lo is not None:
                             value = max(lo, value)

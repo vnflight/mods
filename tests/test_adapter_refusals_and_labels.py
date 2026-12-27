@@ -164,24 +164,55 @@ def echoes(names, **namespace):
 
 
 def test_echoes_invalid_debug_writes_change_nothing():
-    store = NS(evidence_log=['A lead'], trust_signal=0)
+    store = NS(evidence_log=['A lead'], trust_signal=0, blocked_signal=False)
+    gated = echoes(['_vnf_apply_inventory_changes', '_vnf_apply_stats_changes'],
+                   renpy=NS(store=store), _vnf_is_mapping=lambda v: isinstance(v, dict),
+                   _vnf_operator_debug_enabled=lambda: False)
+    refused(gated['_vnf_apply_inventory_changes']([dict(action='add', item='B lead')]), 'command_not_permitted')
+    refused(gated['_vnf_apply_stats_changes']({'trust_signal': 1}), 'command_not_permitted')
+    assert store.evidence_log == ['A lead'] and store.trust_signal == 0
+
     ns = echoes(['_vnf_apply_inventory_changes', '_vnf_apply_stats_changes'],
-                renpy=NS(store=store), _vnf_is_mapping=lambda v: isinstance(v, dict))
+                renpy=NS(store=store), _vnf_is_mapping=lambda v: isinstance(v, dict),
+                _vnf_operator_debug_enabled=lambda: True)
     class Unprintable(object):
         def __str__(self):
             raise ValueError('unprintable')
     refused(ns['_vnf_apply_inventory_changes']([dict(action='add', item='B lead'),
                                                 dict(action='remove', item=Unprintable())]), 'invalid_arguments')
     refused(ns['_vnf_apply_stats_changes']({'trust_signal': 'high'}), 'invalid_arguments')
-    assert store.evidence_log == ['A lead'] and store.trust_signal == 0
+    refused(ns['_vnf_apply_stats_changes']({'trust_signal': True}), 'invalid_arguments')
+    refused(ns['_vnf_apply_stats_changes']({'blocked_signal': 'false'}), 'invalid_arguments')
+    assert store.evidence_log == ['A lead'] and store.trust_signal == 0 and store.blocked_signal is False
     assert ns['_vnf_apply_inventory_changes']([dict(action='add', item='B lead')])['success'] is True
     assert store.evidence_log == ['A lead', 'B lead']
     assert ns['_vnf_apply_inventory_changes']([dict(action='remove', item='')])['success'] is True
     assert store.evidence_log == ['A lead', 'B lead']  # No name matches no evidence.
     assert ns['_vnf_apply_inventory_changes']([dict(action='remove', item='B lead')])['success'] is True
     assert store.evidence_log == ['A lead']
-    refused(echoes(['_vnf_apply_inventory_changes'], renpy=NS(store=NS()))['_vnf_apply_inventory_changes']([]),
+    assert ns['_vnf_apply_stats_changes']({'trust_signal': 2, 'blocked_signal': True})['success'] is True
+    assert store.trust_signal == 2 and store.blocked_signal is True
+    refused(echoes(['_vnf_apply_inventory_changes'], renpy=NS(store=NS()),
+                   _vnf_operator_debug_enabled=lambda: True)['_vnf_apply_inventory_changes']([]),
             'operation_unavailable')
+
+
+def test_roadwarden_stats_modify_stat_mode_fallback_and_type_checks():
+    store = NS(pc_hp=2, pc_lies=0)
+    # Missing stat_mode fails closed to normal (allows pc_hp, rejects debug-only pc_lies).
+    ns_missing = rw(['_vnf_apply_stats_changes'], renpy=NS(store=store), vnf_player=NS(),
+                    _vnf_operator_debug_enabled=lambda: True)
+    refused(ns_missing['_vnf_apply_stats_changes']({'pc_lies': 3}), 'invalid_arguments')
+    refused(ns_missing['_vnf_apply_stats_changes']({'pc_hp': True}), 'invalid_arguments')
+    assert store.pc_hp == 2 and store.pc_lies == 0
+    assert ns_missing['_vnf_apply_stats_changes']({'pc_hp': 4})['success'] is True
+    assert store.pc_hp == 4
+
+    # Explicit debug stat_mode enables internal stat writes.
+    ns_debug = rw(['_vnf_apply_stats_changes'], renpy=NS(store=store), vnf_player=NS(stat_mode='debug'),
+                  _vnf_operator_debug_enabled=lambda: True)
+    assert ns_debug['_vnf_apply_stats_changes']({'pc_lies': 3})['success'] is True
+    assert store.pc_lies == 3
 
 
 def test_echoes_terminal_keeps_a_line_the_game_repeats():

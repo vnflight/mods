@@ -200,6 +200,9 @@ init -989 python:
                     }
                 }
             """
+            if not _vnf_operator_debug_enabled():
+                return _vnf_refusal("command_not_permitted",
+                                    "Inventory modification requires operator debug mode")
             log = getattr(renpy.store, "evidence_log", None)
             if log is None:
                 return _vnf_refusal("operation_unavailable", "evidence_log not found")
@@ -1248,6 +1251,9 @@ init -989 python:
                     }
                 }
             """
+            if not _vnf_operator_debug_enabled():
+                return _vnf_refusal("command_not_permitted",
+                                    "Stats modification requires operator debug mode")
             try:
                 # Whitelist of modifiable variables with (type, min, max) constraints.
                 # None means no clamping (for bools / uncapped values).
@@ -1295,8 +1301,11 @@ init -989 python:
 
                     expected_type, lo, hi = allowed[name]
                     if expected_type is bool:
-                        value = bool(value)
+                        if not isinstance(value, bool):
+                            raise ValueError("{} must be a boolean".format(name))
                     elif expected_type is int:
+                        if isinstance(value, bool):
+                            raise ValueError("{} must be an integer".format(name))
                         value = int(value)
                         if lo is not None:
                             value = max(lo, value)
