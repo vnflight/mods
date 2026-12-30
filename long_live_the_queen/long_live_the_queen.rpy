@@ -747,6 +747,8 @@ init -989 python:
         _vnf_lltq_base_get_inventory_stats = _vnf_get_inventory_stats
 
         def _vnf_get_inventory_stats():
+            if getattr(renpy.store, "main_menu", False):
+                return [], {}
             inventory, stats = _vnf_lltq_base_get_inventory_stats()
             if not _vnf_is_mapping(stats):
                 stats = {}

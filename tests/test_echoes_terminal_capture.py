@@ -13,6 +13,10 @@ HIDE_END = SOURCE.index("\n        _vnf_eot_prior_auto_skip_predicate =", END) +
 HIDE_HOOK = textwrap.dedent(SOURCE[END:HIDE_END])
 
 
+class _FakeControlException(Exception):
+    pass
+
+
 class TerminalCaptureTests(unittest.TestCase):
     def make_environment(self):
         events = []
@@ -29,6 +33,7 @@ class TerminalCaptureTests(unittest.TestCase):
                 get_screen=lambda tag: object() if tag in visible else None),
             "vnf_player": SimpleNamespace(enabled=True, scrape_screens=True),
             "_vnf_scrape_visible_screens": lambda **kw: events.append(("scrape", kw)),
+            "_CONTROL_EXCEPTIONS": (_FakeControlException,),
         }
         exec(HOOK, namespace)
         return namespace, config, visible, events
@@ -80,6 +85,17 @@ class TerminalCaptureTests(unittest.TestCase):
         for callback in config.all_character_callbacks:
             callback("begin", True)
         self.assertEqual(events, ["reaction"])
+
+    def test_control_exceptions_propagate_out_of_before_say(self):
+        namespace, config, visible, events = self.make_environment()
+
+        def rollback(**kwargs):
+            raise _FakeControlException("rollback")
+
+        namespace["_vnf_scrape_visible_screens"] = rollback
+        with self.assertRaises(_FakeControlException):
+            config.all_character_callbacks[0]("begin", True)
+        self.assertEqual(events, [])
 
     def test_no_frame_readiness_bypass(self):
         namespace, config, visible, events = self.make_environment()

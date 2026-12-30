@@ -63,6 +63,7 @@ def test_every_declared_item_can_be_added_set_and_removed_when_initially_unowned
     ('item_horse', 1), ('item_rope', 1), ('item_scholaringredients', 1),
     ('item_writinginstruments', 1), ('item_brokenknife', 1),
     ('item_bugrepellent', 1), ('item_goblinspear', 1), ('item_furlesswolftrophy', 1),
+    ('item_cavemushroom', 1),
 ])
 def test_native_state_domains_reject_invalid_enum_or_flag_atomically(name, maximum):
     store = SimpleNamespace(item_rations=0, **{name: 0})
@@ -72,6 +73,13 @@ def test_native_state_domains_reject_invalid_enum_or_flag_atomically(name, maxim
                      dict(action='add', item=name, amount=1)])
     assert not result['success']
     assert getattr(store, name) == maximum and store.item_rations == 0
+
+
+def test_every_single_possession_item_has_maximum_one():
+    _, catalog = writer(SimpleNamespace())
+    singles = [row for row in catalog if row['quantity'] == 'single']
+    assert singles
+    assert [row['var'] for row in singles if row['maximum'] != 1] == []
 
 
 @pytest.mark.parametrize('name', ['item_rawfishtotalnumber', 'item_rawhide', 'item_pileofbones', 'item_horse01',

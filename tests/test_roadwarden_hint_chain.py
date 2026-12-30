@@ -53,6 +53,7 @@ def _run(raw, choices, value_map, next_idx, drawn=None):
     ns = transforms('roadwarden', AUGMENTERS + [
         '_vnf_rw_drop_image_names', '_vnf_roadwarden_condition_values',
         '_vnf_roadwarden_merge_class_toggles_enabled'],
+        basestring=str,
         renpy=renpy, store=store, _vnf_is_mapping=lambda x: isinstance(x, dict),
         _vnf_log=lambda *a: None, _vnf_promote_choice=_promote, vnf_player=NS(),
         _VNF_RW_CHOICE_IMAGE_TAGS={},

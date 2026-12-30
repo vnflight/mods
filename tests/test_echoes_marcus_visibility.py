@@ -17,7 +17,7 @@ def test_marcus_location_follows_map_visibility_without_stale_state():
         return "lab"
     store.eot_marcus_location = location
     renpy = SimpleNamespace(store=store, get_screen=lambda name: object() if name in screens else None)
-    namespace = {"renpy": renpy}
+    namespace = {"renpy": renpy, "basestring": str}
     exec(textwrap.dedent(source[start:end]), namespace)
     read = namespace["_vnf_get_inventory_stats"]
     for visible, expected in [
@@ -57,3 +57,29 @@ def test_marcus_location_follows_map_visibility_without_stale_state():
     inventory, stats = read()
     assert stats["location"] == "Central Corridor"
     assert "Central Corridor" in stats["_summary"]
+
+
+def test_main_menu_suppresses_echoes_inventory_and_stats():
+    source = (Path(__file__).resolve().parents[1] / "echoes_of_tomorrow" / "echoes_of_tomorrow.rpy").read_text(encoding="utf-8")
+    start = source.index("\n        _VNF_EOT_LOCATION_LABELS =") + 1
+    end = source.index("\n        def _vnf_apply_inventory_changes", start) + 1
+    store = SimpleNamespace(main_menu=False, long_night_active=True, current_location="lab",
+                            evidence_log=["An observed clue"], signal_strength=60)
+    renpy = SimpleNamespace(store=store, get_screen=lambda name: None)
+    namespace = {"renpy": renpy, "basestring": str}
+    exec(textwrap.dedent(source[start:end]), namespace)
+    read = namespace["_vnf_get_inventory_stats"]
+    before = read()
+    assert before[0] and before[1]["signal_strength"] == 60
+    store.main_menu = True
+    assert read() == ([], {})
+    store.main_menu = False
+    assert read() == before
+
+    class TitleStore:
+        main_menu = True
+        def __getattr__(self, name):
+            raise AssertionError("No character observation on title: " + name)
+
+    renpy.store = TitleStore()
+    assert read() == ([], {})

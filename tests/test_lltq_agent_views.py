@@ -577,3 +577,23 @@ def test_a_page_reads_once_in_display_order():
     [publish] = ns['_registered']['periodic']
     publish()
     assert ns['_registered']['narration'] == ['First.\nSecond.']
+
+
+def test_main_menu_suppresses_lltq_inventory_and_stats():
+    st = NS(main_menu=False, week=3, mood_afraid=1, current_outfit='royal',
+            RoyalDemeanor_Composure=15)
+    ns = load(store=st)
+    before = ns['_vnf_get_inventory_stats']()
+    assert before[1].get('week') == 3
+    st.main_menu = True
+    assert ns['_vnf_get_inventory_stats']() == ([], {})
+    st.main_menu = False
+    assert ns['_vnf_get_inventory_stats']() == before
+
+    class TitleStore:
+        main_menu = True
+        def __getattr__(self, name):
+            raise AssertionError('No character observation on title: ' + name)
+
+    ns_title = load(store=TitleStore())
+    assert ns_title['_vnf_get_inventory_stats']() == ([], {})

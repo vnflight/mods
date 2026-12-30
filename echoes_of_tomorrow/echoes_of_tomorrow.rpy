@@ -42,6 +42,8 @@ init -989 python:
             Hidden variables (trust, relationship, flags) are tracked
             by the progress graph for debugging only.
             """
+            if getattr(renpy.store, "main_menu", False):
+                return [], {}
             # Evidence log — player collects these throughout the game.
             inventory = []
             for item in getattr(renpy.store, "evidence_log", []):
@@ -148,7 +150,7 @@ init -989 python:
                 # the game shows no position, and "Marcus: ?" read as
                 # missing data to agents.
                 _marcus = stats.get("marcus_location")
-                if isinstance(_marcus, str) and "(map: " in _marcus:
+                if isinstance(_marcus, basestring) and "(map: " in _marcus:
                     parts.append("Marcus: {}".format(_marcus.split("(map: ", 1)[1].rstrip(")")))
                 parts.append("Storm: {}/3".format(storm))
                 parts.append("Time left: {}".format(_time_label(time_left)))
@@ -213,27 +215,29 @@ init -989 python:
                 removed = 0
                 for change in changes:
                     if not _vnf_is_mapping(change):
-                        continue
-                    action = change.get("action", "")
-                    item = change.get("item", "")
-
-                    if action == "add":
-                        text = item if isinstance(item, basestring) else item.get("name", str(item)) if _vnf_is_mapping(item) else str(item)
-                        if text:
-                            staged.append(text)
-                            added += 1
-
-                    elif action == "remove":
-                        name = item if isinstance(item, basestring) else item.get("name", str(item)) if _vnf_is_mapping(item) else str(item)
-                        if name:  # Every entry contains the empty string.
-                            before = len(staged)
-                            # Remove entries that match exactly or contain the search string
-                            staged = [e for e in staged if name not in e]
-                            removed += before - len(staged)
-
-                    elif action == "clear":
+                        raise ValueError("Each evidence change must be an object")
+                    action = change.get("action")
+                    if action == "clear":
                         removed += len(staged)
                         staged = []
+                        continue
+                    if action not in ("add", "remove"):
+                        raise ValueError("Evidence action must be add, remove or clear")
+                    text = change.get("item")
+                    if _vnf_is_mapping(text):
+                        text = text.get("name")
+                    if not isinstance(text, basestring):
+                        raise ValueError("An evidence item needs a text name")
+                    if not text:
+                        continue  # Every entry contains the empty string.
+                    if action == "add":
+                        staged.append(text)
+                        added += 1
+                    else:
+                        before = len(staged)
+                        # Remove entries that match exactly or contain the search string
+                        staged = [e for e in staged if text not in e]
+                        removed += before - len(staged)
             except Exception as e:
                 return _vnf_refusal("invalid_arguments", _vnf_text(e, "Invalid evidence change"))
             log[:] = staged
@@ -337,7 +341,7 @@ init -989 python:
             for scr in per_screen:
                 tag = scr.get("_tag", "")
                 for btn in scr.get("buttons", []):
-                    actions = btn.get("action_strs", [])
+                    actions = btn.get("actions", [])
                     if tag in _VNF_EOT_TOPIC_SCREENS:
                         btn["_category"] = "topics"
                     elif tag == "observatory_map":
@@ -857,6 +861,14 @@ init -989 python:
                     rows.append(text)
             return _vnf_eot_terminal_stable_rows(rows)
 
+        def _vnf_eot_set_terminal_rows(scr, rows):
+            """Show the game's own rows. Each is one line of its own, so a
+            repeated line keeps an identity the drawn widgets cannot give it."""
+            scr["texts"] = list(rows)
+            scr["_text_ids"] = ["terminal-row-{}".format(i) for i in range(len(rows))]
+            scr["_text_sections"] = [0] * len(rows)
+            scr["_text_paths"] = [()] * len(rows)
+
         def _vnf_eot_terminal_choice_scrape(per_screen):
             """Translate custom terminal choices into clean screen buttons.
 
@@ -877,7 +889,7 @@ init -989 python:
                     if _canonical_rows is None:
                         scr["texts"] = _vnf_eot_terminal_stable_rows(scr.get("texts") or [])
                     else:
-                        scr["texts"] = list(_canonical_rows)
+                        _vnf_eot_set_terminal_rows(scr, _canonical_rows)
                     ## Keep the text-client ledger across the live/choice layer
                     ## handoff. A real terminal clear/reset increments this value.
                     scr["_overlay_generation"] = getattr(
@@ -934,7 +946,7 @@ init -989 python:
             ## continuous across the choice.
             if (_live_scr is not None and not _live_scr.get("texts")
                     and _canonical_rows):
-                _live_scr["texts"] = list(_canonical_rows)
+                _vnf_eot_set_terminal_rows(_live_scr, _canonical_rows)
             return per_screen
 
         _vnf_add_screen_transform(_vnf_eot_terminal_choice_scrape, priority=2)
@@ -956,6 +968,8 @@ init -989 python:
                 if (renpy.get_screen("echo_terminal_live") is not None
                         or renpy.get_screen("echo_terminal_choice") is not None):
                     _vnf_scrape_visible_screens(force=True)
+            except _CONTROL_EXCEPTIONS:
+                raise
             except Exception:
                 # Observation must never prevent the game's say from running.
                 pass
@@ -1292,6 +1306,7 @@ init -989 python:
                     "chose_leap_of_faith":   (bool, None, None),
                 }
 
+                import numbers
                 staged = []
                 rejected = []
                 for name, value in changes.items():
@@ -1304,7 +1319,9 @@ init -989 python:
                         if not isinstance(value, bool):
                             raise ValueError("{} must be a boolean".format(name))
                     elif expected_type is int:
-                        if isinstance(value, bool):
+                        if (isinstance(value, bool)
+                                or not isinstance(value, (numbers.Integral, float))
+                                or value != int(value)):
                             raise ValueError("{} must be an integer".format(name))
                         value = int(value)
                         if lo is not None:

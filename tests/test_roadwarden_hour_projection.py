@@ -22,7 +22,7 @@ def getter_code():
 
 
 def getter(store):
-    ns = dict(renpy=SimpleNamespace(store=store),
+    ns = dict(renpy=SimpleNamespace(store=store), basestring=str,
               _VNF_NATIVE_DICT_TYPE=dict, _VNF_NATIVE_LIST_TYPE=list)
     exec(getter_code(), ns)
     return ns['_vnf_get_inventory_stats']

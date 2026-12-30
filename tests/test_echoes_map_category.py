@@ -36,3 +36,19 @@ def test_star_map_regions_stay_choices():
 
 def test_the_map_header_is_registered():
     assert '_vnf_register_button_category("map", "MAP")' in SOURCE
+
+
+def test_parameterized_nvl_and_terminal_choices_match_via_actions():
+    nvl = {"_tag": "nvl", "buttons": [
+        {"label": "Ask Marcus", "actions": ["ChoiceReturn"], "action_strs": ["ChoiceReturn value=0"]},
+        {"label": "Log", "actions": ["ShowMenu"], "action_strs": ["ShowMenu screen=history"]},
+    ]}
+    terminal = {"_tag": "echo_terminal_choice", "buttons": [
+        {"label": "Ping ECHO-7", "actions": ["Return"], "action_strs": ["Return value='ping'"]},
+        {"label": "Scroll", "actions": ["Function"], "action_strs": ["Function"]},
+    ]}
+    categorize()([nvl, terminal])
+    assert nvl["buttons"][0].get("_category") == "choices"
+    assert "_category" not in nvl["buttons"][1]
+    assert terminal["buttons"][0].get("_category") == "choices"
+    assert "_category" not in terminal["buttons"][1]

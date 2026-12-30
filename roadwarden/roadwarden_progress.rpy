@@ -148,13 +148,13 @@ init -989 python:
         }
 
         # -------------------------------------------------------------------------
-        # Quest nodes (started=1, complete=2)
+        # Quest nodes (started=1, complete=2). A completed quest was also started.
         # -------------------------------------------------------------------------
 
         _g["quest_spyonwhitemarshes_started"] = {
             "label": "Quest: Spy on White Marshes (started)",
             "phase": "mid_game",
-            "check": lambda: getattr(renpy.store, "quest_spyonwhitemarshes", 0) == 1,
+            "check": lambda: getattr(renpy.store, "quest_spyonwhitemarshes", 0) in (1, 2),
         }
 
         _g["quest_spyonwhitemarshes_complete"] = {
@@ -166,7 +166,7 @@ init -989 python:
         _g["quest_runaway_started"] = {
             "label": "Quest: Runaway (started)",
             "phase": "mid_game",
-            "check": lambda: getattr(renpy.store, "quest_runaway", 0) == 1,
+            "check": lambda: getattr(renpy.store, "quest_runaway", 0) in (1, 2),
         }
 
         _g["quest_runaway_complete"] = {
@@ -178,7 +178,7 @@ init -989 python:
         _g["quest_ruins_started"] = {
             "label": "Quest: Ruins (started)",
             "phase": "mid_game",
-            "check": lambda: getattr(renpy.store, "quest_ruins", 0) == 1,
+            "check": lambda: getattr(renpy.store, "quest_ruins", 0) in (1, 2),
         }
 
         _g["quest_ruins_complete"] = {
@@ -190,7 +190,7 @@ init -989 python:
         _g["quest_asterion_started"] = {
             "label": "Quest: Asterion (started)",
             "phase": "mid_game",
-            "check": lambda: getattr(renpy.store, "quest_asterion", 0) == 1,
+            "check": lambda: getattr(renpy.store, "quest_asterion", 0) in (1, 2),
         }
 
         _g["quest_asterion_complete"] = {
@@ -202,7 +202,7 @@ init -989 python:
         _g["quest_easternpath_started"] = {
             "label": "Quest: Eastern Path (started)",
             "phase": "mid_game",
-            "check": lambda: getattr(renpy.store, "quest_easternpath", 0) == 1,
+            "check": lambda: getattr(renpy.store, "quest_easternpath", 0) in (1, 2),
         }
 
         _g["quest_easternpath_complete"] = {
@@ -214,7 +214,7 @@ init -989 python:
         _g["quest_missinghunters_started"] = {
             "label": "Quest: Missing Hunters (started)",
             "phase": "mid_game",
-            "check": lambda: getattr(renpy.store, "quest_missinghunters", 0) == 1,
+            "check": lambda: getattr(renpy.store, "quest_missinghunters", 0) in (1, 2),
         }
 
         _g["quest_missinghunters_complete"] = {
@@ -226,7 +226,7 @@ init -989 python:
         _g["quest_matchmaking_started"] = {
             "label": "Quest: Matchmaking (started)",
             "phase": "mid_game",
-            "check": lambda: getattr(renpy.store, "quest_matchmaking", 0) == 1,
+            "check": lambda: getattr(renpy.store, "quest_matchmaking", 0) in (1, 2),
         }
 
         _g["quest_matchmaking_complete"] = {
@@ -238,7 +238,7 @@ init -989 python:
         _g["quest_intelforpeltnorth_started"] = {
             "label": "Quest: Intel for Pelt North (started)",
             "phase": "mid_game",
-            "check": lambda: getattr(renpy.store, "quest_intelforpeltnorth", 0) == 1,
+            "check": lambda: getattr(renpy.store, "quest_intelforpeltnorth", 0) in (1, 2),
         }
 
         _g["quest_intelforpeltnorth_complete"] = {
@@ -735,6 +735,10 @@ init -989 python:
         _vnf_rw_chronicle_order = _vnf_rw_chronicle_node_order()
 
         def _vnf_rw_chronicle_day():
+            if getattr(renpy.store, "main_menu", False):
+                # The title has a clean store. The run that led here keeps its
+                # record until a start or a load begins another.
+                return _vnf_rw_chronicle_last_day[0] or 0
             try:
                 return int(getattr(renpy.store, "day", 0) or 0)
             except Exception:
@@ -807,6 +811,8 @@ init -989 python:
             """Record newly-crossed progress-graph nodes with day stamps."""
             now = _rw_time.time()
             _day = _vnf_rw_chronicle_reset_if_rewound()
+            if getattr(renpy.store, "main_menu", False):
+                return
             for _name in _vnf_rw_chronicle_order:
                 _node = _vnf_rw_progress_graph[_name]
                 if _name in _vnf_rw_chronicle_seen:

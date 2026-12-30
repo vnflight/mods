@@ -215,6 +215,37 @@ def test_roadwarden_stats_modify_stat_mode_fallback_and_type_checks():
     assert store.pc_lies == 3
 
 
+@pytest.mark.parametrize('bad_value', [1.9, 2.7, '3', '4', float('inf'), float('nan'), True, False])
+def test_stats_modify_rejects_non_integral_floats_and_numeric_strings(bad_value):
+    rw_store = NS(pc_hp=2)
+    rw_ns = rw(['_vnf_apply_stats_changes'], renpy=NS(store=rw_store), vnf_player=NS(stat_mode='normal'),
+               _vnf_operator_debug_enabled=lambda: True)
+    refused(rw_ns['_vnf_apply_stats_changes']({'pc_hp': bad_value}), 'invalid_arguments')
+    assert rw_store.pc_hp == 2
+
+    eot_store = NS(trust_signal=0)
+    eot_ns = echoes(['_vnf_apply_stats_changes'], renpy=NS(store=eot_store),
+                    _vnf_is_mapping=lambda v: isinstance(v, dict),
+                    _vnf_operator_debug_enabled=lambda: True)
+    refused(eot_ns['_vnf_apply_stats_changes']({'trust_signal': bad_value}), 'invalid_arguments')
+    assert eot_store.trust_signal == 0
+
+
+def test_stats_modify_accepts_whole_number_float_and_int():
+    rw_store = NS(pc_hp=2)
+    rw_ns = rw(['_vnf_apply_stats_changes'], renpy=NS(store=rw_store), vnf_player=NS(stat_mode='normal'),
+               _vnf_operator_debug_enabled=lambda: True)
+    assert rw_ns['_vnf_apply_stats_changes']({'pc_hp': 3.0})['success'] is True
+    assert rw_store.pc_hp == 3 and type(rw_store.pc_hp) is int
+
+    eot_store = NS(trust_signal=0)
+    eot_ns = echoes(['_vnf_apply_stats_changes'], renpy=NS(store=eot_store),
+                    _vnf_is_mapping=lambda v: isinstance(v, dict),
+                    _vnf_operator_debug_enabled=lambda: True)
+    assert eot_ns['_vnf_apply_stats_changes']({'trust_signal': 2.0})['success'] is True
+    assert eot_store.trust_signal == 2 and type(eot_store.trust_signal) is int
+
+
 def test_echoes_terminal_keeps_a_line_the_game_repeats():
     rows = ['[ARIA>] ...', '[elara>] Who is there?', '[ARIA>] ...', '[ARIA>] Wait.']
     ns = echoes(['_vnf_eot_keep_rows', '_vnf_eot_text_dedup'], _VNF_EOT_CONTENT_OVERLAYS=set())

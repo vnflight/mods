@@ -251,12 +251,12 @@ init -989 python:
             for ri in raw:
                 _cond = ri.get("condition")
                 _toggles = ()
-                if not isinstance(_cond, str) or _cond.strip() == "True":
+                if not isinstance(_cond, basestring) or _cond.strip() == "True":
                     _ik = ri.get("item_kwargs", {})
-                    if _vnf_is_mapping(_ik) and isinstance(_ik.get("condition"), str):
+                    if _vnf_is_mapping(_ik) and isinstance(_ik.get("condition"), basestring):
                         _cond = _ik.get("condition")
                         _toggles = _vnf_roadwarden_condition_values(_cond)
-                if not isinstance(_cond, str):
+                if not isinstance(_cond, basestring):
                     continue
                 try:
                     _live = bool(renpy.python.py_eval(_cond))
@@ -1776,7 +1776,7 @@ init -989 python:
             return per_screen
 
         _vnf_add_screen_transform(
-            _vnf_roadwarden_overlay_guard, priority=1)
+            _vnf_roadwarden_overlay_guard, priority=15)
 
         # -- Roadwarden screen transform: label custom input prompts --
         def _vnf_roadwarden_input_prompt_label(prompt, default="", screen="input"):
@@ -2520,7 +2520,7 @@ init -989 python:
                 ('item_ghoulblood', 'Ghoulish Blood', 'quest_item', ('ghoulblood',), 'Merchandise', 'count', None, True),
                 ('item_stingointment', 'Sting Ointment', 'quest_item', ('stingointment',), 'Miscellaneous', 'count', None, True),
                 ('item_beholderroot', 'Beholder Root', 'quest_item', ('beholderroot',), 'Miscellaneous', 'count', None, True),
-                ('item_cavemushroom', 'Cave Mushroom', 'quest_item', ('cavemushroom',), 'Miscellaneous', 'single', None, True),
+                ('item_cavemushroom', 'Cave Mushroom', 'quest_item', ('cavemushroom',), 'Miscellaneous', 'single', 1, True),
                 ('item_antlers', 'Antlers', 'merchandise', ('antlers',), 'Merchandise', 'count', None, True),
                 ('item_asterionwine', "Asterion's Wine", 'merchandise', ('asterionwine',), 'Merchandise', 'count', None, True),
                 ('item_elkfur', 'Elk Fur', 'merchandise', ('elkfur',), 'Merchandise', 'count', None, True),
@@ -2977,7 +2977,7 @@ init -989 python:
                         if updates == {"inventoryscreenmode": "list"}:
                             rows.append(("list", None, screen, root, button))
                         elif (len(updates) == 2 and updates.get("inventoryscreenmode") == "details"
-                                and type(updates.get("item_detailedmenu")) in (type(""), type(u""))
+                                and isinstance(updates.get("item_detailedmenu"), basestring)
                                 and updates["item_detailedmenu"]):
                             rows.append(("item", updates["item_detailedmenu"], screen, root, button))
             return rows
@@ -2998,30 +2998,28 @@ init -989 python:
             _vnf_inv_scan_completion[0].queue_click(action, button["label"], screen, locator)
 
         def _vnf_inv_scan_capture_texts():
-            """Walk the menu screen and capture detail view texts."""
+            """Walk the menu screen and capture detail view texts.
+
+            A failed read raises: an empty list means an item without text.
+            """
             texts = []
-            try:
-                for sname, scr in _vnf_get_showing_screens():
-                    if getattr(scr, "tag", None) != "menu":
+            for sname, scr in _vnf_get_showing_screens(strict=True):
+                if getattr(scr, "tag", None) != "menu":
+                    continue
+                data = {"_tag": "menu", "texts": [], "choices": [],
+                        "value_map": {}, "buttons": []}
+                _vnf_walk_screen(scr, data)
+                for t in data.get("texts", []):
+                    ts = t.strip()
+                    if not ts:
                         continue
-                    data = {"_tag": "menu", "texts": [], "choices": [],
-                            "value_map": {}, "buttons": []}
-                    _vnf_walk_screen(scr, data)
-                    for t in data.get("texts", []):
-                        ts = t.strip()
-                        if not ts:
-                            continue
-                        if ts == "Inventory":
-                            continue
-                        if ts in _VNF_RW_INV_CATEGORIES:
-                            continue
-                        if ts.isdigit() and len(ts) <= 3:
-                            continue
-                        texts.append(ts)
-            except _CONTROL_EXCEPTIONS:
-                raise
-            except Exception:
-                pass
+                    if ts == "Inventory":
+                        continue
+                    if ts in _VNF_RW_INV_CATEGORIES:
+                        continue
+                    if ts.isdigit() and len(ts) <= 3:
+                        continue
+                    texts.append(ts)
             return texts
 
         def _vnf_periodic_inventory_scan():
@@ -3098,7 +3096,14 @@ init -989 python:
                     _vnf_inv_scan_abort(u"Failed to return to the inventory list: {}".format(
                         _vnf_text(exc, "unknown error")))
                     return
-                texts = _vnf_inv_scan_capture_texts()
+                try:
+                    texts = _vnf_inv_scan_capture_texts()
+                except _CONTROL_EXCEPTIONS:
+                    raise
+                except Exception as exc:
+                    _vnf_inv_scan_abort(u"Failed to read the item's description: {}".format(
+                        _vnf_text(exc, "unknown error")))
+                    return
                 item_id = _vnf_inv_scan_current[0]
                 _vnf_inv_scan_results[0].append(_VNF_NATIVE_DICT_TYPE({
                     "id": item_id,
@@ -3133,6 +3138,8 @@ init -989 python:
                     _vnf_inv_scan_abort("Cancelled by user", "cancelled")
                     return dict(success=True, status="cancelled")
                 return dict(success=True, status="no_scan_active")
+            if _action != "start":
+                return _vnf_refusal("invalid_arguments", "Inventory scan action must be start or cancel")
 
             if _vnf_inv_scan_active[0]:
                 return _vnf_refusal("action_in_flight", "Scan already in progress")
@@ -3797,7 +3804,7 @@ init -989 python:
                         # A string literal holds "value", or "s" on Python 2.
                         literal = right.value if hasattr(right, "value") else getattr(right, "s", None)
                         if (isinstance(left, ast.Name) and left.id == "at"
-                                and isinstance(literal, (type(""), type(u"")))):
+                                and isinstance(literal, basestring)):
                             result.add(literal)
                 return result
             try:
@@ -4403,7 +4410,7 @@ init -989 python:
             # to avoid misleading agents into thinking a default
             # character already exists.
             pc_class = getattr(renpy.store, "pc_class", None)
-            if isinstance(pc_class, str):
+            if isinstance(pc_class, basestring):
                 stats["pc_class"] = pc_class
 
             # Vitality (health)
@@ -4538,7 +4545,7 @@ init -989 python:
 
             # ----- Build compact summary line for brief mode -----
             # Treat int pc_class as unset (pre-prologue default).
-            if isinstance(pc_class, str):
+            if isinstance(pc_class, basestring):
                 _cls = pc_class.capitalize()
             else:
                 _cls = None
@@ -4735,6 +4742,7 @@ init -989 python:
                         "cleanliness": (int, 0, 10),
                     })
 
+                import numbers
                 staged = []
                 rejected = []
                 for name, value in changes.items():
@@ -4747,7 +4755,9 @@ init -989 python:
                         if not isinstance(value, bool):
                             raise ValueError("{} must be a boolean".format(name))
                     elif expected_type is int:
-                        if isinstance(value, bool):
+                        if (isinstance(value, bool)
+                                or not isinstance(value, (numbers.Integral, float))
+                                or value != int(value)):
                             raise ValueError("{} must be an integer".format(name))
                         value = int(value)
                         if lo is not None:
