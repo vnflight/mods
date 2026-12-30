@@ -31,6 +31,8 @@ def _undrawn_transform():
         "_VNF_NATIVE_DICT_TYPE": dict,
         "_VNF_NATIVE_SET_TYPE": set,
         "_vnf_menu_active": lambda: True,
+        "_vnf_rw_drop_image_names": transforms('roadwarden', ['_vnf_rw_drop_image_names'])[
+            '_vnf_rw_drop_image_names'],
         "_vnf_normalize_quotes": lambda s: s,
         "_vnf_add_screen_transform": lambda fn, priority: registered.setdefault("screen", fn),
         "_vnf_add_action_transform": lambda fn, priority: registered.setdefault("action", fn),
@@ -140,3 +142,28 @@ def test_a_truly_stale_hint_is_still_dropped():
     assert not any(HINT[:20] in c["label"] for c in ctx["choices"])
     assert _listed_hints(rows) == [ENGINE_HINT]
     _assert_class_option_promoted(ctx)
+
+
+def test_drawn_hint_with_inline_image_matches_the_tagged_row():
+    screen, action = _undrawn_transform()
+    screen([dict(_tag='nvl', buttons=[
+        dict(label='Leave.', actions=['ChoiceReturn']),
+        dict(label='<cointest> Cannot pay.', actions=['none'], _image_tags=['cointest']),
+        dict(label='<literal> Different hint.', actions=['none'])])])
+    rows = [dict(source='choice', label=label, disabled=True) for label in (
+        '[cost] Cannot pay. (disabled)', 'Different hint. (disabled)')]
+    assert _listed_hints(action(rows, {})) == ['[cost] Cannot pay. (disabled)']
+
+
+@pytest.mark.parametrize('ending', ['a room', 'a meal'])
+def test_live_hint_survives_a_stale_row_with_the_same_words(ending):
+    prefix = 'I do not have enough dragon bones to pay for '
+    stale = prefix + 'a room. (disabled)'
+    live = prefix + ending + '. (disabled)'
+    raw = [dict(ast_index=0, label=stale, condition='midday'),
+           dict(ast_index=1, label=live, condition='not midday')]
+    choices = [dict(index=1, label=live, caption=False, disabled=False),
+               dict(index=None, label=stale, caption=False, disabled=True, _choice_value=0)]
+    ctx, rows = _run(raw, choices, {1: 1}, 2)
+    assert [c['_choice_value'] for c in ctx['choices']] == [1]
+    assert _listed_hints(rows) == [live]

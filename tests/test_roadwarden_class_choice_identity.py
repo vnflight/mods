@@ -29,7 +29,7 @@ def filter_choices(raw, choices, value_map=None, **flags):
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SOURCE), 'exec'), ns)
     ctx = dict(raw_ast_items=raw, choices=choices, value_map=value_map or {}, pre_sets={}, shared={})
     ns['_vnf_roadwarden_choice_filter'](ctx)
-    assert store.at == 0
+    assert store.at == flags.get('at', 0)
     return ctx
 
 
@@ -209,3 +209,33 @@ def test_recorded_hidden_class_row_reveals_through_real_adapter_and_delegation(t
     def custom(items):
         return delegate([('Drawn ' + label, action) for label, action in items], screen=shape['screen'])
     ns['_vnf_make_menu_wrapper'](custom, public_name='nvl_menu')([('Break the door', target), ('Leave', leave)])
+
+
+@pytest.mark.parametrize('skill', ['force', 'spell', 'knowledge'])
+def test_reachable_chance_row_gets_its_own_class_setup(skill):
+    condition = "at == '%s'" % skill
+    rows = [raw(0, condition), raw(1, condition), raw(2, condition + ' and False'),
+            raw(3, 'True')]
+    choices = [choice(0, 'Lift the beam.')] + [choice(i, '[chance] Kick the gate.') for i in (1, 2, 3)]
+    result = filter_choices(rows, choices, **{'at_unlock_' + skill: True})
+    assert result['value_map'] == {1: 0, 2: 1}
+    assert result['pre_sets'][2] == [('at', skill)]
+    promoted = result['choices'][1]
+    assert promoted['label'] == '[%s] [chance] Kick the gate.' % skill
+    assert not promoted['disabled'] and promoted['_choice_policy']['reveal']
+
+
+def test_locked_chance_row_is_not_offered():
+    result = filter_choices([raw(0, "at == 'spell'")], [choice(0, '[chance] Cast.')])
+    assert not result['choices'] and not result['pre_sets']
+
+
+@pytest.mark.parametrize('sibling', ['friendly', 'force'])
+def test_ordinary_choice_keeps_current_attitude_without_setup(sibling):
+    rows = [raw(0, 'fish > 0'), raw(1, "at == '%s'" % sibling)]
+    choices = [dict(index=i, label=label, disabled=False, caption=False)
+               for i, label in enumerate(['Offer fish.', 'Go on.'], 1)]
+    result = filter_choices(rows, choices, {1: 0, 2: 1}, at='friendly', fish=1)
+    assert result['pre_sets'] == {2: [('at', sibling)]}
+    assert '_attitude' not in result['choices'][0]
+    assert '_choice_policy' not in result['choices'][0]

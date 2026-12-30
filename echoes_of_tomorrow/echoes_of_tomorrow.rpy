@@ -1198,8 +1198,7 @@ init -989 python:
         #   1. Exact duplicates: [A, A, B, A, B, C] — same string repeated.
         #   2. Cumulative containment: each successive entry includes all prior
         #      text (e.g. "line1", "line1\nline2", "line1\nline2\nline3").
-        # Applied to all screens (not just nvl-tagged) because the say screen
-        # also renders NVL viewport content.
+        # Both say and nvl can draw cumulative dialogue.
         def _vnf_eot_text_dedup(per_screen):
             for scr in per_screen:
                 texts = scr.get("texts")
@@ -1219,14 +1218,9 @@ init -989 python:
                     if t not in seen:
                         seen.add(t)
                         unique.append(i)
-                # The content modals are not cumulative renderers: their panels
-                # draw a fixed body once. Containment dedup there is destructive
-                # (an evidence entry that is a prefix of a longer one, or a tile
-                # label echoed inside its own description, would vanish), so they
-                # get exact dedup only.
-                if scr.get("_tag", "") in (
-                        _VNF_EOT_CONTENT_OVERLAYS
-                        | set(("power_allocation_screen",))):
+                # Ordinary screens have independent labels. For instance,
+                # "5 MIN" and "15 MIN" can be separate timer readings.
+                if scr.get("_tag", "") not in ("say", "nvl"):
                     _vnf_eot_keep_rows(scr, texts, unique)
                     continue
                 # Step 2: remove entries that are contained in a later entry.

@@ -475,10 +475,16 @@ init -989 python:
             both children and child, so child is read only when children is
             empty; reading both repeated and reordered a page's lines.
             """
-            pending, visited, texts = [node], 0, []
-            while pending and visited < 24:
-                node = pending.pop(0)
-                visited += 1
+            # Only skip ancestors. A shared child can appear again in a
+            # later row, and both occurrences belong to the page.
+            pending, ancestors, texts = [(node, False)], set(), []
+            while pending:
+                node, leaving = pending.pop()
+                if leaving:
+                    ancestors.remove(id(node))
+                    continue
+                if id(node) in ancestors:
+                    continue
                 if type(node).__name__ == "Text":
                     # The engine keeps its pieces in a (revertable) list.
                     pieces = node.text if _vnf_is_sequence(node.text) else [node.text]
@@ -490,7 +496,11 @@ init -989 python:
                 children = getattr(node, "children", None)
                 if not (_vnf_is_sequence(children) and children):
                     children = [getattr(node, "child", None)]
-                pending[:0] = [child for child in list(children)[:8] if child is not None]
+                ancestors.add(id(node))
+                pending.append((node, True))
+                for child in reversed(children):
+                    if child is not None:
+                        pending.append((child, False))
             return u"\n".join(texts)
 
         def _vnf_lltq_publish_layer_text():

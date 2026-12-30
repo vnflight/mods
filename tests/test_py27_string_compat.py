@@ -169,9 +169,9 @@ def test_m2_roadwarden_drop_stale_hints_drops_unicode_condition():
             {"ast_index": 3, "label": "Keep me", "condition": "True", "item_kwargs": {}},
         ],
         "choices": [
-            {"index": None, "label": "Stale if hint (disabled)", "disabled": True, "caption": False, "_rw_hint": True},
-            {"index": None, "label": "Stale kwarg hint (disabled)", "disabled": True, "caption": False, "_rw_hint": True},
-            {"index": None, "label": "Live toggle hint (disabled)", "disabled": True, "caption": False, "_rw_hint": True},
+            {"index": None, "label": "Stale if hint (disabled)", "_choice_value": 0, "disabled": True, "caption": False, "_rw_hint": True},
+            {"index": None, "label": "Stale kwarg hint (disabled)", "_choice_value": 1, "disabled": True, "caption": False, "_rw_hint": True},
+            {"index": None, "label": "Live toggle hint (disabled)", "_choice_value": 2, "disabled": True, "caption": False, "_rw_hint": True},
             {"index": 1, "label": "Keep me", "disabled": False, "caption": False},
         ],
     }

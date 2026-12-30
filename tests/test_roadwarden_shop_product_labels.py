@@ -169,3 +169,31 @@ def test_sale_tiles_show_the_terms_even_when_the_player_cannot_sell(stocked):
     assert exit_row["label"] == "[close shop]"
     assert first == dict(sale, is_disabled=not stocked)
     assert second == other
+
+
+def test_column_paths_keep_ingredient_descriptions():
+    texts = ['An Ingredient', 'Mint', 'Dill', 'Useful for...', 'Tea.', 'Soup.']
+    paths = [(0, col, row) for col in range(2) for row in range(3)]
+    buttons = [dict(_path=(0, 2, i), label='Buy', actions=['SetField'],
+                    action_strs=['SetField field=item_' + name + ' value=1',
+                                 'SetField field=coins value=3'])
+               for i, name in enumerate(('mint', 'dill'))]
+    assert shop_with_paths(texts, paths, buttons)['texts'][1:] == ['Mint: Tea.', 'Dill: Soup.']
+    assert shop_with_paths(texts[:-1], paths[:-1], buttons)['texts'][1:] == texts[:-1]
+
+
+def test_owned_offer_still_occupies_its_position_before_disabled_buy():
+    result = shop(['Crossbow', 'Bow.', 'Quarrels', 'Ammo.'], [
+        dict(label='You already have it', actions=['NullAction'], is_disabled=True),
+        dict(label='Buy: 10', actions=['NullAction'], is_disabled=True)])
+    owned, buy = result['buttons']
+    assert owned['label'] == 'You already have it' and owned['is_disabled']
+    assert buy['label'] == 'Buy Quarrels: 10 (too expensive)' and buy['is_disabled']
+
+
+@pytest.mark.parametrize('price', ['2', '5', '?'])
+def test_unavailable_offer_needs_evidence_for_a_price_warning(price):
+    result = shop(['Lamp', 'Gives light.'], [dict(label='Buy: ' + price, actions=['NullAction'])])
+    offer, = result['buttons']
+    assert offer['label'] == 'Buy Lamp: ' + price + ' (unavailable)'
+    assert offer['is_disabled'] is True

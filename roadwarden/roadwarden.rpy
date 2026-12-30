@@ -246,7 +246,7 @@ init -989 python:
             raw = ctx.get("raw_ast_items") or []
             if not raw:
                 return None
-            # Collect labels whose `if` condition is currently False.
+            # A live and a stale row can have identical labels. Match the native row.
             _dead = set()
             for ri in raw:
                 _cond = ri.get("condition")
@@ -275,35 +275,18 @@ init -989 python:
                                 pass
                     finally:
                         renpy.store.at = _old_at
-                if not _live:
-                    _dead.add(ri.get("label", ""))
+                if not _live and ri.get("ast_index") is not None:
+                    _dead.add(ri["ast_index"])
             if not _dead:
                 return None
             _kept = []
-            _changed = False
             for c in ctx["choices"]:
-                lbl = c.get("label", "")
-                if c.get("_rw_hint"):
-                    # The dice/icon augmenter (priority 20) may have
-                    # prepended [chance]/[cost]/[special] to the label.
-                    # Strip known prefixes before matching against raw
-                    # AST labels which lack them.
-                    _match_lbl = lbl
-                    for _pfx in ("[chance] ", "[cost] ", "[special] "):
-                        if _match_lbl.startswith(_pfx):
-                            _match_lbl = _match_lbl[len(_pfx):]
-                            break
-                    for _dl in _dead:
-                        if _dl and (_dl == _match_lbl
-                                    or _match_lbl.startswith(_dl[:40])):
-                            _changed = True
-                            break
-                    else:
-                        _kept.append(c)
-                        continue
+                value = c.get("_choice_value")
+                if (c.get("_rw_hint") and type(value) in (type(0), type(1 << 64))
+                        and value in _dead):
                     continue
                 _kept.append(c)
-            if _changed:
+            if len(_kept) != len(ctx["choices"]):
                 ctx["choices"] = _kept
                 return ctx
             return None
@@ -1607,7 +1590,10 @@ init -989 python:
                     if "ChoiceReturn" in actions:
                         _vnf_rw_drawn_hints["renderer"] = True
                     elif b.get("label") and all(a in _null_actions for a in actions):
-                        _vnf_rw_drawn_hints["keys"].add(_vnf_rw_hint_key(b.get("label")))
+                        label = b["label"]
+                        if b.get("_image_tags"):
+                            label = _vnf_rw_drop_image_names(label, b["_image_tags"])
+                        _vnf_rw_drawn_hints["keys"].add(_vnf_rw_hint_key(label))
             return per_screen
 
         _vnf_add_screen_transform(_vnf_roadwarden_record_drawn_hints, priority=0)
@@ -2073,12 +2059,14 @@ init -989 python:
             def line(name, rest):
                 rest = " ".join(clean(t) for t in rest)
                 return "{}: {}".format(clean(name), rest) if rest else clean(name)
-            if rows:
-                return [line(texts[0], texts[1:]) for buttons, texts in rows if texts]
+            # In a column layout the buttons can share a parent with no text.
             if col_major_count:
                 n = col_major_count
                 if len(descs) == 2 + 2 * n:
                     return [line(name, [desc]) for name, desc in zip(descs[1:1 + n], descs[2 + n:])]
+            elif rows:
+                if sum(len(texts) for buttons, texts in rows) == len(descs):
+                    return [line(texts[0], texts[1:]) for buttons, texts in rows if texts]
             elif len(descs) % 2 == 0:
                 return [line(descs[i], [descs[i + 1]]) for i in range(0, len(descs), 2)]
             return [clean(t) for t in descs]
@@ -2171,10 +2159,13 @@ init -989 python:
                 for b in scr.get("buttons", []):
                     _is_null = b.get("actions", []) == ["NullAction"]
                     lbl = b.get("label", "")
-                    # A Sell offer can be drawn even without enough goods.
-                    # Keep its quantity and price, but never offer a no-op as a click.
-                    if lbl.startswith(("Sell ", "Sell:")):
-                        has_sales = True
+                    # Owned offers occupy a product row. Like sell offers,
+                    # their status is useful even when there is no action.
+                    if lbl.startswith(("Sell ", "Sell:", "You already")):
+                        if lbl.startswith("You already"):
+                            _buy_idx += 1
+                        else:
+                            has_sales = True
                         if all(a in ("NullAction", "None", "none") for a in b.get("actions", [])):
                             b["is_disabled"] = True
                         cleaned.append(b)
@@ -2210,6 +2201,8 @@ init -989 python:
                             or (_is_null and lbl.startswith("Buy"))
                             or lbl == "Buy"
                             or lbl.startswith("Buy ")):
+                        if all(a in ("NullAction", "None", "none") for a in b.get("actions", [])):
+                            b["is_disabled"] = True
                         # Bare "Buy" (no colon, no price) appears on the
                         # ingredient-shop layout where price is in a
                         # sibling text column.  Extract name + price from
@@ -2275,11 +2268,13 @@ init -989 python:
                             b["original_label"] = lbl
                             if _quantity is not None and _quantity > 1:
                                 _name = "{} (+{})".format(_name, _quantity)
-                            if _is_null:
-                                b["label"] = "Buy {}: {} (too expensive)".format(
-                                    _name, _price)
-                            else:
-                                b["label"] = "Buy {}: {}".format(_name, _price)
+                            b["label"] = "Buy {}: {}".format(_name, _price)
+                            if b.get("is_disabled"):
+                                try:
+                                    short = int(_price) > int(renpy.store.coins)
+                                except (AttributeError, TypeError, ValueError, OverflowError):
+                                    short = False
+                                b["label"] += " (too expensive)" if short else " (unavailable)"
                     cleaned.append(b)
                 scr["buttons"] = cleaned
                 if has_sales and not (_n_buy or _pay_idx):
@@ -3867,8 +3862,10 @@ init -989 python:
 
             # Parse all at == 'val' from conditions.
             discovered_vals = set()
-            for cond_str in kwargs_by_ast.values():
-                discovered_vals.update(_vnf_roadwarden_condition_values(cond_str))
+            values_by_ast = {}
+            for ast_idx, cond_str in kwargs_by_ast.items():
+                values_by_ast[ast_idx] = _vnf_roadwarden_condition_values(cond_str)
+                discovered_vals.update(values_by_ast[ast_idx])
 
             # Attitudes are always available; class actions only if unlocked.
             attitude_vals = discovered_vals & _ROADWARDEN_ATTITUDES
@@ -3882,6 +3879,10 @@ init -989 python:
 
             # Evaluate each condition with each toggle value.
             old_at = getattr(store, "at", 0)
+            # A native click leaves an already satisfied condition alone.
+            # Never add a locked class to the available toggles.
+            if old_at not in _ROADWARDEN_CLASS_ACTIONS or old_at in class_action_vals:
+                toggles = [old_at] + [v for v in toggles if v != old_at]
             merge_class_toggles = _vnf_roadwarden_merge_class_toggles_enabled()
             reachable = {}
             for ast_idx, cond_str in kwargs_by_ast.items():
@@ -3928,18 +3929,16 @@ init -989 python:
             changed = False
             for c in choices:
                 if c.get("caption") or c.get("disabled"):
-                    # Hide disabled dice/chance choices — always noise.
                     if c.get("disabled"):
-                        _dlbl = c.get("label", "")
-                        if _dlbl.startswith("[chance]") or _dlbl.lstrip().startswith("[chance]"):
-                            changed = True
-                            continue
-                    # Filter/tag disabled choices gated behind class abilities.
-                    if c.get("disabled") and _disabled_skill:
                         _native_value = c.get("_choice_value")
                         _ds_info = (_disabled_skill.get(_native_value)
                             if (type(_native_value) is type(0)
                                 or type(_native_value) is type(1 << 64)) else None)
+                        # A dice icon can mark a reachable class action.
+                        # Only discard it here if it has no such binding.
+                        if not _ds_info and c.get("label", "").lstrip().startswith("[chance]"):
+                            changed = True
+                            continue
                         if _ds_info:
                             _ds, _ds_ast = _ds_info
                             if _ds not in class_action_vals:
@@ -4016,7 +4015,8 @@ init -989 python:
                     toggle_val = reachable[ast_idx]
                     needs_toggle = toggle_val != old_at
                     # Annotate attitude choices for downstream transforms.
-                    if toggle_val in attitude_vals:
+                    is_attitude = toggle_val in attitude_vals and toggle_val in values_by_ast[ast_idx]
+                    if is_attitude:
                         # Every attitude line carries its own setup, even
                         # when the current attitude already matches: a new
                         # conversation resets the attitude and hides lines
@@ -4042,7 +4042,7 @@ init -989 python:
                         changed = True
                     elif needs_toggle:
                         pre_sets[new_idx] = [("at", toggle_val)]
-                    if needs_toggle or toggle_val in attitude_vals:
+                    if needs_toggle or is_attitude:
                         # Some screens apply item conditions themselves: their
                         # ChoiceReturn stays sensitive while the widget is absent.
                         # Declare the same authority as for a disabled native row;
@@ -4726,7 +4726,7 @@ init -989 python:
                 # Whitelist of modifiable variables with (type, min, max) constraints.
                 # None means no clamping (for bools / uncapped values).
                 allowed = {
-                    "pc_hp": (int, 0, 5),
+                    "pc_hp": (int, 0, 5 if getattr(renpy.store, "pc_hp_can5", False) else 4),
                     "pc_food": (int, 0, 5),
                     "mana": (int, 0, 5),
                     "day": (int, 0, None),
@@ -4738,8 +4738,8 @@ init -989 python:
                         "pc_lies": (int, 0, None),
                         "pc_battlecounter": (int, 0, None),
                         "weather": (int, 0, None),
-                        "appearance": (int, 0, 10),
-                        "cleanliness": (int, 0, 10),
+                        "appearance": (int, 0, 5),
+                        "cleanliness": (int, 0, 3),
                     })
 
                 import numbers

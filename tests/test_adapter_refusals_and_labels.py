@@ -348,3 +348,23 @@ def test_roadwarden_python_has_no_lambda_inside_a_comprehension():
     found = [node.lineno for comp in ast.walk(module()) if isinstance(comp, comprehensions)
              for node in ast.walk(comp) if isinstance(node, ast.Lambda)]
     assert found == []
+
+
+@pytest.mark.parametrize('extra_hp', [False, True])
+def test_roadwarden_debug_writes_respect_displayed_limits(extra_hp):
+    store = NS(pc_hp_can5=extra_hp, pc_hp=2, cleanliness=1, appearance=2)
+    ns = rw(['_vnf_apply_stats_changes'], renpy=NS(store=store), vnf_player=NS(stat_mode='debug'),
+            _vnf_operator_debug_enabled=lambda: True)
+    apply_stats = ns['_vnf_apply_stats_changes']
+    assert apply_stats({'pc_hp': 8, 'cleanliness': 8, 'appearance': 7})['success']
+    assert (store.pc_hp, store.cleanliness, store.appearance) == (5 if extra_hp else 4, 3, 5)
+
+
+def test_echoes_only_cumulative_dialogue_collapses_contained_text():
+    dedup = echoes(['_vnf_eot_keep_rows', '_vnf_eot_text_dedup'],
+                   _VNF_EOT_CONTENT_OVERLAYS=set())['_vnf_eot_text_dedup']
+    rows = ['5 MIN', '15 MIN', 'READ', 'UNREAD']
+    ordinary, say, nvl = dedup([dict(_tag=tag, texts=list(rows))
+                                for tag in ('station_audit_console', 'say', 'nvl')])
+    assert ordinary['texts'] == rows
+    assert say['texts'] == nvl['texts'] == ['15 MIN', 'UNREAD']

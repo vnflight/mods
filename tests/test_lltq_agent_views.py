@@ -597,3 +597,15 @@ def test_main_menu_suppresses_lltq_inventory_and_stats():
 
     ns_title = load(store=TitleStore())
     assert ns_title['_vnf_get_inventory_stats']() == ([], {})
+
+
+def test_wide_defeat_page_follows_all_branches_without_following_a_cycle():
+    lines = ['Line %d.' % n for n in range(1, 21)]
+    page = MultiBox(*(Window(Text(line)) for line in lines))
+    page.children.insert(1, page)
+    page.children.append(page.children[0])
+    ns = load(layer=[shown('epitext', page)])
+    publish, = ns['_registered']['periodic']
+    publish()
+    publish()
+    assert ns['_registered']['narration'] == ['\n'.join(lines + lines[:1])]
