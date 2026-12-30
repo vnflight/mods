@@ -271,6 +271,38 @@ def test_echoes_rows_keep_their_own_section_and_path(content_overlay):
     assert screen['_text_paths'] == [(), (1,), (2,), (4,)]
 
 
+def test_echoes_reorders_widget_metadata_before_shim_deduplication():
+    store = NS(audit_focus="chen", eot_process_line=lambda label, status: label,
+               eot_station_processes=lambda: [("ARIA PARTITION SCAN", "A", 1),
+                                              ("ARIA CORE SOURCE AUDIT", "B", 1)])
+    ns = echoes(["_vnf_eot_keep_rows", "_vnf_eot_text_dedup", "_vnf_eot_audit_armed_status",
+                 "_vnf_eot_evidence_process_order"], renpy=NS(store=store),
+                _VNF_EOT_AUDIT_DATASET_LABELS={"chen": "Chen Profile"},
+                _vnf_is_mapping=lambda v: isinstance(v, dict))
+    node = function_node(parse_shim_python(), "_vnf_transform_drop_duplicate_texts")
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "vnflight.rpy", "exec"), ns)
+    screens = [
+        dict(_tag="station_audit_console", texts=["Datasets", "Run", "Run", "Log"],
+             _text_ids=[1, 2, 2, 4]),
+        dict(_tag="evidence_screen", _text_ids=[1, 2, 3, 3, 4, 5, 6],
+             texts=["ACTIVE PROCESSES", "EVIDENCE ENTRIES", "Entry1", "Entry1", "Entry2",
+                    "ARIA PARTITION SCAN", "ARIA CORE SOURCE AUDIT"]),
+    ]
+    for screen in screens:
+        screen["_text_sections"] = list(screen["_text_ids"])
+        screen["_text_paths"] = [(i,) for i in screen["_text_ids"]]
+    for name in ("_vnf_eot_audit_armed_status", "_vnf_eot_evidence_process_order",
+                 "_vnf_eot_text_dedup", "_vnf_transform_drop_duplicate_texts"):
+        screens = ns[name](screens)
+    audit, log = screens
+    assert audit["texts"] == ["DATASET ARMED: Chen Profile", "Datasets", "Run", "Log"]
+    assert audit["_text_ids"][1:] == [1, 2, 4]
+    assert log["texts"] == ["ACTIVE PROCESSES", "ARIA PARTITION SCAN", "ARIA CORE SOURCE AUDIT",
+                            "EVIDENCE ENTRIES", "Entry1", "Entry2"]
+    assert log["_text_sections"] == log["_text_ids"] == [1, 5, 6, 2, 3, 4]
+    assert log["_text_paths"] == [(i,) for i in log["_text_ids"]]
+
+
 SHOP = {'_vnf_roadwarden_shop_transform', '_vnf_roadwarden_inventory_catalog',
         '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_offer_lines'}
 

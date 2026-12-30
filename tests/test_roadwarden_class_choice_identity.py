@@ -239,3 +239,27 @@ def test_ordinary_choice_keeps_current_attitude_without_setup(sibling):
     assert result['pre_sets'] == {2: [('at', sibling)]}
     assert '_attitude' not in result['choices'][0]
     assert '_choice_policy' not in result['choices'][0]
+
+
+@pytest.mark.parametrize("condition", ["fish > 0 or not (at == 'friendly')",
+                                       "fish > 0 or at == 'friendly'",
+                                       "at == 'friendly' and fish > 0"])
+def test_only_required_attitude_can_replace_its_selector(condition):
+    from test_image_label_provenance import transforms
+    result = filter_choices([raw(0, condition)],
+                            [dict(index=1, label="Offer fish.", disabled=False, caption=False)],
+                            {1: 0}, at="friendly", fish=1)
+    ns = transforms("roadwarden", ["_vnf_extract_at_value", "_vnf_roadwarden_promote_attitudes"],
+                    _ROADWARDEN_ATTITUDES={"friendly"})
+    actions = [dict(result["choices"][0], source="choice"),
+               dict(source="button", label="[attitude: friendly]",
+                    action_strs=["SetField field=at value=friendly"])]
+    rows = ns["_vnf_roadwarden_promote_attitudes"](
+        actions, dict(has_choices=True, shared=result["shared"])) or actions
+    if condition.startswith("at =="):
+        assert result["pre_sets"] == {1: [("at", "friendly")]}
+        assert rows[1]["hidden"] is True
+    else:
+        assert result["pre_sets"] == {}
+        assert "_attitude" not in rows[0]
+        assert rows[1]["source"] == "button" and not rows[1].get("hidden")

@@ -427,10 +427,10 @@ init -989 python:
                 _eot_ovr, _VNF_EOT_CONTENT_OVERLAY_NAMES[_eot_ovr])
 
         def _vnf_eot_keep_rows(scr, texts, keep):
-            """Keep these text rows, each with its own section and path."""
+            """Keep these text rows, each with its own section, path and widget identity."""
             if len(keep) != len(texts):
                 scr["texts"] = [texts[i] for i in keep]
-                for key in ("_text_sections", "_text_paths"):
+                for key in ("_text_sections", "_text_paths", "_text_ids"):
                     metadata = scr.get(key) or []
                     scr[key] = ([metadata[i] for i in keep]
                                 if len(metadata) == len(texts) else [])
@@ -522,6 +522,7 @@ init -989 python:
                     # Positional metadata no longer lines up 1:1 with texts.
                     scr["_text_sections"] = []
                     scr["_text_paths"] = []
+                    scr["_text_ids"] = []
             return per_screen
 
         _vnf_add_screen_transform(_vnf_eot_equipment_tile_text, priority=12)
@@ -606,6 +607,7 @@ init -989 python:
                     scr["texts"] = merged
                     scr["_text_sections"] = []
                     scr["_text_paths"] = []
+                    scr["_text_ids"] = []
             return per_screen
 
         _vnf_add_screen_transform(_vnf_eot_power_preview_rows, priority=13)
@@ -690,7 +692,7 @@ init -989 python:
                     if section_matches:
                         owned_indices.append(section_matches[0])
                         owned_rows.append((
-                            label, texts[section_matches[0]], canonical_index))
+                            label, section_matches[0], canonical_index))
                     elif late_matches:
                         # The viewport-owned evidence entries are walked first;
                         # the sibling process frame normally supplies the last
@@ -698,7 +700,7 @@ init -989 python:
                         # evidence entry whose text happens to equal a live row.
                         owned_indices.append(late_matches[-1])
                         owned_rows.append((
-                            label, texts[late_matches[-1]], canonical_index))
+                            label, late_matches[-1], canonical_index))
                 # Store state can advance between the rendered frame and this
                 # transform. Recover one visually rendered row for a process that
                 # has just disappeared from eot_station_processes(), using the
@@ -715,7 +717,7 @@ init -989 python:
                     if matches:
                         owned_indices.append(matches[-1])
                         owned_rows.append((
-                            label, texts[matches[-1]], len(process_rows)))
+                            label, matches[-1], len(process_rows)))
                 if not owned_rows:
                     continue
                 if any(
@@ -737,17 +739,15 @@ init -989 python:
                         item[0], len(known_process_labels) + item[2]),
                     item[2],
                 ))
-                rows = [row for _label, row, _canonical_index in owned_rows]
                 owned = set(owned_indices)
-                remaining = [
-                    text for index, text in enumerate(texts) if index not in owned
-                ]
-                process_heading = remaining.index("ACTIVE PROCESSES")
-                remaining[process_heading + 1:process_heading + 1] = rows
-                if remaining != texts:
-                    scr["texts"] = remaining
-                    scr["_text_sections"] = []
-                    scr["_text_paths"] = []
+                order = [i for i in range(len(texts)) if i not in owned]
+                start = order.index(active_index) + 1
+                order[start:start] = [index for _label, index, _rank in owned_rows]
+                if order != list(range(len(texts))):
+                    for key in ("texts", "_text_sections", "_text_paths", "_text_ids"):
+                        rows = scr.get(key) or []
+                        scr[key] = ([rows[i] for i in order]
+                                    if len(rows) == len(texts) else [])
             return per_screen
 
         _vnf_add_screen_transform(_vnf_eot_evidence_process_order, priority=14)
@@ -1543,7 +1543,8 @@ init -989 python:
                     getattr(renpy.store, "audit_focus", None))
                 if label:
                     texts = scr.get("texts") or []
-                    for key, row in (("_text_sections", 0), ("_text_paths", ())):
+                    for key, row in (("_text_sections", 0), ("_text_paths", ()),
+                                     ("_text_ids", "audit-armed")):
                         metadata = scr.get(key) or []
                         scr[key] = [row] + metadata if len(metadata) == len(texts) else []
                     scr["texts"] = ["DATASET ARMED: {}".format(label)] + texts

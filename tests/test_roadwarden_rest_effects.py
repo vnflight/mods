@@ -138,3 +138,19 @@ def test_one_room_keeps_plain_labels():
     scr = screen(['A camp', 'A fire.'], [1, 1], [row(sleep, 'Sleep', 1), row(rent, 'Rent: 1', 1)])
     labels = [b['label'] for b in transform(root)([scr])[0]['buttons']]
     assert labels == ['Sleep', 'Rent: 1 dragon bones']
+
+
+def test_disabled_ration_bed_keeps_its_benefit_separate_from_free_sleep():
+    for label in ("Rent: 2 rations", "Rent: 1 ration"):
+        sleep, rent, warning = Button("Sleep"), Button(label), Button("Hungry!")
+        root = Box(Box(Box(sleep), Box(Image("plus2hp"), rent)), warning)
+        scr = screen(["A camp", "A fire and a tent."], [1, 1],
+                     [row(sleep, "Sleep", 1), row(rent, label, 1, ["NullAction"]),
+                      row(warning, "Hungry!", 0, ["NullAction"])])
+        out = transform(root)([scr])[0]
+        assert out["texts"][0] == "A camp: A fire and a tent. Effects of [{}]: +2 hp.".format(label)
+        assert "Hungry!" in out["texts"] and label not in out["texts"]
+        free, paid = out["buttons"]
+        assert free["_category"] == "rest_free"
+        assert paid["label"] == label and paid["is_disabled"] is True
+        assert paid["_category"] == "rest_paid"

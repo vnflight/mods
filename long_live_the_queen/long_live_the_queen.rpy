@@ -207,22 +207,38 @@ init -989 python:
                 return False
 
         _VNF_LLTQ_WEEKEND_MAP_LABELS = {
-            "toys": "Play with Toys (+1 Yielding, +1 Lonely, +1 Cheerful)",
-            "sneak": "Sneak Out (+2 Willful, +1 Lonely)",
-            "garden": "Walk in the Gardens (+1 Lonely, +1 Cheerful)",
-            "court": "Attend Court (+2 Yielding)",
-            "treasury": "Visit Treasury (unknown effect)",
-            "sports": "Play Sports (+1 Angry)",
-            "barracks": "Tour Barracks (+1 Yielding, +1 Pressured)",
-            "sabine": "Talk to Sabine (unknown effect)",
-            "father": "Talk to Father (unknown effect)",
-            "service": "Attend Service (-1 Depressed)",
-            "tomb": "Visit Tomb (+1 Depressed, +1 Afraid)",
-            "dungeons": "Visit Dungeons (No Effect)",
-            "explore": "Explore Castle (+1 Lonely, +1 Afraid)",
-            "ursul": "Visit Julianna of Ursul (unknown effect)",
-            "charlotte": "Visit Charlotte, Lady Merva (unknown effect)",
+            "toys": "Play with Toys",
+            "sneak": "Sneak Out",
+            "garden": "Walk in the Gardens",
+            "court": "Attend Court",
+            "treasury": "Visit Treasury",
+            "sports": "Play Sports",
+            "barracks": "Tour Barracks",
+            "sabine": "Talk to Sabine",
+            "father": "Talk to Father",
+            "service": "Attend Service",
+            "tomb": "Visit Tomb",
+            "dungeons": "Visit Dungeons",
+            "explore": "Explore Castle",
+            "ursul": "Visit Julianna of Ursul",
+            "charlotte": "Visit Charlotte, Lady Merva",
         }
+
+        def _vnf_lltq_weekend_label(name, label):
+            """One activity's name with the mood effects the game shows now.
+
+            The effects depend on the current mood, so they are only ever
+            read from the drawn label. A label without any gets the name.
+            """
+            import re
+            effects = re.findall(r"([+-]\d+)\s*([A-Za-z]+)", label)
+            if effects:
+                return "{} ({})".format(name, ", ".join(" ".join(effect) for effect in effects))
+            if "no effect" in label.lower():
+                return name + " (No Effect)"
+            if "???" in label or "unknown effect" in label:
+                return name + " (unknown effect)"
+            return name
 
         def _vnf_lltq_partial_value(action_strs):
             for action_str in action_strs:
@@ -234,7 +250,7 @@ init -989 python:
         def _vnf_lltq_annotate_weekend_rows(rows):
             """Label one list of weekend map rows (screen buttons or actions).
 
-            Each activity shows its mood effects and is the weekend's
+            Each activity keeps the mood effects the game shows and is the weekend's
             decision: a rewind to a choice returns to this map. The tooltip
             and Mood toggles beside it are options. Returns whether the list
             had map activities.
@@ -242,13 +258,14 @@ init -989 python:
             has_map_actions = False
             for row in rows:
                 value = _vnf_lltq_partial_value(row.get("action_strs", []))
-                mapped = _VNF_LLTQ_WEEKEND_MAP_LABELS.get(value)
-                if not mapped:
+                name = _VNF_LLTQ_WEEKEND_MAP_LABELS.get(value)
+                if not name:
                     continue
                 has_map_actions = True
                 row["_category"] = "castle"
                 row["_decision_point"] = True
-                label = row.get("label", "")
+                label = row.get("label") or ""
+                mapped = _vnf_lltq_weekend_label(name, label)
                 if label != mapped:
                     row["original_label"] = label
                     row["label"] = mapped

@@ -247,8 +247,15 @@ init -989 python:
             if not raw:
                 return None
             # A live and a stale row can have identical labels. Match the native row.
+            hint_indices = set(c["_choice_value"] for c in ctx["choices"]
+                               if c.get("_rw_hint") and type(c.get("_choice_value"))
+                               in (type(0), type(1 << 64)))
+            if not hint_indices:
+                return None
             _dead = set()
             for ri in raw:
+                if ri.get("ast_index") not in hint_indices:
+                    continue
                 _cond = ri.get("condition")
                 _toggles = ()
                 if not isinstance(_cond, basestring) or _cond.strip() == "True":
@@ -2072,6 +2079,14 @@ init -989 python:
             return [clean(t) for t in descs]
 
 
+        def _vnf_rw_unavailable_note(price):
+            """Why a shop offer without an action cannot be bought now."""
+            try:
+                short = int(price) > int(renpy.store.coins)
+            except (AttributeError, TypeError, ValueError, OverflowError):
+                short = False
+            return " (too expensive)" if short else " (unavailable)"
+
         def _vnf_roadwarden_shop_transform(per_screen):
             """Restructure shop screen texts and filter icon buttons.
 
@@ -2196,6 +2211,10 @@ init -989 python:
                             _price = lbl.split(":", 1)[1].strip()
                             b["original_label"] = lbl
                             b["label"] = "Pay for {}: {}".format(_service, _price)
+                        if all(a in ("NullAction", "None", "none") for a in b.get("actions", [])):
+                            b["is_disabled"] = True
+                            b.setdefault("original_label", lbl)
+                            b["label"] += _vnf_rw_unavailable_note(lbl.split(":", 1)[1])
                         _pay_idx += 1
                     elif (lbl.startswith("Buy:")
                             or (_is_null and lbl.startswith("Buy"))
@@ -2270,11 +2289,7 @@ init -989 python:
                                 _name = "{} (+{})".format(_name, _quantity)
                             b["label"] = "Buy {}: {}".format(_name, _price)
                             if b.get("is_disabled"):
-                                try:
-                                    short = int(_price) > int(renpy.store.coins)
-                                except (AttributeError, TypeError, ValueError, OverflowError):
-                                    short = False
-                                b["label"] += " (too expensive)" if short else " (unavailable)"
+                                b["label"] += _vnf_rw_unavailable_note(_price)
                     cleaned.append(b)
                 scr["buttons"] = cleaned
                 if has_sales and not (_n_buy or _pay_idx):
@@ -3265,10 +3280,15 @@ init -989 python:
             return _placed
 
         def _vnf_rw_bed_price(label):
-            """The price on a bed button ("Rent: 2", or "Rest: 0" at some inns)."""
+            """Return the amount and payment kind for a priced bed."""
             head, sep, tail = (label or "").partition(":")
-            if sep and head.strip() in ("Rent", "Rest") and tail.strip().isdigit():
-                return int(tail.strip())
+            if sep and head.strip() in ("Rent", "Rest"):
+                parts = tail.split()
+                if len(parts) == 1 and parts[0].isdigit():
+                    return int(parts[0]), "coins"
+                if (len(parts) == 2 and parts[0].isdigit()
+                        and parts[1] in ("ration", "rations")):
+                    return int(parts[0]), "rations"
             return None
 
         def _vnf_rw_bed_label(original, price, room, coins):
@@ -3375,12 +3395,14 @@ init -989 python:
                     _price = _vnf_rw_bed_price(btn.get("label"))
                     if _price is not None:
                         btn["original_label"] = btn.get("label", "")
-                        btn["label"] = _vnf_rw_bed_label(
-                            btn["original_label"], _price, _room_names.get(btn.get("_section")), _coins_now)
+                        _amount, _payment = _price
+                        if _payment == "coins":
+                            btn["label"] = _vnf_rw_bed_label(
+                                btn["original_label"], _amount, _room_names.get(btn.get("_section")), _coins_now)
                         btn["_label_source"] = "adapter"
                         if _acts == ["NullAction"]:
                             btn["is_disabled"] = True
-                        btn["_category"] = "rest_free" if _price == 0 else "rest_paid"
+                        btn["_category"] = "rest_free" if _amount == 0 else "rest_paid"
                         cleaned.append(btn)
                         continue
                     if _acts == ["NullAction"]:
@@ -3406,8 +3428,7 @@ init -989 python:
                         cleaned.append(btn)
                         continue
                     if lbl.startswith("Rent:"):
-                        # A price this parser does not read ("Rent: 2
-                        # rations") is still a paid bed.
+                        # Unrecognized rent prices are still paid beds.
                         btn["_category"] = "rest_paid"
                     else:
                         btn["_category"] = "rest_free"
@@ -3935,8 +3956,9 @@ init -989 python:
                             if (type(_native_value) is type(0)
                                 or type(_native_value) is type(1 << 64)) else None)
                         # A dice icon can mark a reachable class action.
-                        # Only discard it here if it has no such binding.
-                        if not _ds_info and c.get("label", "").lstrip().startswith("[chance]"):
+                        # Only discard it here if it has no such binding
+                        # and is not a hint the game drew.
+                        if not _ds_info and not c.get("_rw_hint") and c.get("label", "").lstrip().startswith("[chance]"):
                             changed = True
                             continue
                         if _ds_info:
@@ -4014,8 +4036,10 @@ init -989 python:
                         continue
                     toggle_val = reachable[ast_idx]
                     needs_toggle = toggle_val != old_at
-                    # Annotate attitude choices for downstream transforms.
-                    is_attitude = toggle_val in attitude_vals and toggle_val in values_by_ast[ast_idx]
+                    # Only a required attitude can stand in for its button.
+                    # An optional or negated comparison is discovery evidence only.
+                    is_attitude = (toggle_val in attitude_vals and toggle_val in
+                                   _vnf_roadwarden_condition_values(kwargs_by_ast[ast_idx], required=True))
                     if is_attitude:
                         # Every attitude line carries its own setup, even
                         # when the current attitude already matches: a new

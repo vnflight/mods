@@ -167,3 +167,34 @@ def test_live_hint_survives_a_stale_row_with_the_same_words(ending):
     ctx, rows = _run(raw, choices, {1: 1}, 2)
     assert [c['_choice_value'] for c in ctx['choices']] == [1]
     assert _listed_hints(rows) == [live]
+
+
+def test_stale_hint_filter_checks_only_the_matching_hint_index():
+    calls = []
+
+    def evaluate(expr):
+        calls.append(expr)
+        return False
+
+    drop = transforms("roadwarden", ["_vnf_roadwarden_drop_stale_hints"],
+                      basestring=str, renpy=NS(python=NS(py_eval=evaluate)))[
+                          "_vnf_roadwarden_drop_stale_hints"]
+    ordinary = dict(label="Continue", index=1)
+    hint = dict(label=HINT, _rw_hint=True, _choice_value=1)
+    ctx = dict(raw_ast_items=[dict(ast_index=0, condition="charge_coin()"),
+                              dict(ast_index=1, condition="out_of_coins")],
+               choices=[ordinary])
+    assert drop(ctx) is None
+    assert calls == []
+    ctx["choices"].append(hint)
+    assert drop(ctx)["choices"] == [ordinary]
+    assert calls == ["out_of_coins"]
+
+
+def test_a_drawn_hint_with_a_dice_icon_is_listed():
+    raw, choices, value_map, next_idx = _menu("True", hint_argument="scholar")
+    dice = u"[chance] " + HINT
+    raw[1]["label"] = choices[1]["label"] = dice
+    ctx, rows = _run(raw, choices, value_map, next_idx)
+    assert dice in _listed_hints(rows)
+    _assert_class_option_promoted(ctx)

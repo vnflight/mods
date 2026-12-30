@@ -10,7 +10,8 @@ from test_roadwarden_shim_api import module, SOURCE
 
 def shop(texts, buttons):
     names = {'_vnf_roadwarden_shop_transform', '_vnf_roadwarden_inventory_catalog',
-             '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_offer_lines'}
+             '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_offer_lines',
+             '_vnf_rw_unavailable_note'}
     nodes = [n for n in module().body if isinstance(n, ast.FunctionDef) and n.name in names]
     ns = dict(renpy=NS(store=NS(coins=5, item_rations=2)),
               _VNF_NATIVE_DICT_TYPE=dict, _VNF_NATIVE_LIST_TYPE=list)
@@ -82,6 +83,12 @@ def test_unknown_same_price_offers_remain_distinguishable_without_layout_guess()
     assert 'A Bedroll: Sleep outdoors.' in result['texts']
 
 
+def test_a_service_without_an_action_is_not_offered():
+    row = shop(['Repair armor', 'Service description.'], [dict(label='Pay: 9999', actions=['NullAction'])])['buttons'][0]
+    assert row['is_disabled'] is True and row['original_label'] == 'Pay: 9999'
+    assert row['label'].startswith('Pay for Repair armor: 9999 (')
+
+
 def test_service_and_close_labels_are_unchanged():
     result = shop(['Repair armor', 'Service description.'], [
         dict(label='Pay: 3', actions=['Function']),
@@ -138,7 +145,8 @@ def _row_shop(order):
 
 def shop_with_paths(texts, text_paths, buttons):
     names = {'_vnf_roadwarden_shop_transform', '_vnf_roadwarden_inventory_catalog',
-             '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_offer_lines'}
+             '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_offer_lines',
+             '_vnf_rw_unavailable_note'}
     nodes = [n for n in module().body if isinstance(n, ast.FunctionDef) and n.name in names]
     ns = dict(renpy=NS(store=NS(coins=5, item_rations=2, item_laces=0)),
               _VNF_NATIVE_DICT_TYPE=dict, _VNF_NATIVE_LIST_TYPE=list)

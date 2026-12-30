@@ -111,9 +111,28 @@ def test_the_chooser_lists_plain_names_with_qualified_aliases():
     assert [(b['label'], b.get('_category')) for b in again] == [(s[0], s[2]) for s in shown]
 
 
+@pytest.mark.parametrize('value, drawn, shown', [
+    ('dungeons', 'Visit Dungeons\n+1 Willful +1 Angry', 'Visit Dungeons (+1 Willful, +1 Angry)'),
+    ('dungeons', 'Visit Dungeons No Effect', 'Visit Dungeons (No Effect)'),
+    ('service', 'Attend Service -1 Afraid', 'Attend Service (-1 Afraid)'),
+    ('garden', 'Walk in the Gardens +1 Lonely +1Cheerful', 'Walk in the Gardens (+1 Lonely, +1 Cheerful)'),
+    ('sports', 'Sports +1 Angry -1 Lonely', 'Play Sports (+1 Angry, -1 Lonely)'),
+    ('treasury', 'Visit the Treasury ???', 'Visit Treasury (unknown effect)'),
+    ('court', 'Court', 'Attend Court'),
+    ('court', None, 'Attend Court'),
+])
+def test_a_weekend_activity_shows_the_effects_the_game_draws(value, drawn, shown):
+    # They change with the mood: a fixed table told an agent the wrong ones.
+    ns = load()
+    row = dict(label=drawn, action_strs=['Partial value=' + value])
+    for _ in range(2):  # The screen transform and the action transform both run.
+        ns['_vnf_lltq_annotate_weekend_rows']([row])
+        assert row['label'] == shown
+
+
 def test_weekend_activities_are_castle_decisions_however_labelled():
     ns = load()
-    mapped = 'Attend Court (+2 Yielding)'
+    mapped = 'Attend Court'
     buttons = [dict(label='Court', action_strs=['Partial value=court']),
                dict(label=mapped, action_strs=['Partial value=court']),
                dict(label='Mood', action_strs=['Function'])]
