@@ -878,6 +878,7 @@ init -989 python:
             on the choice modal.
             """
             _live_scr = None
+            _choice_scr = None
             _canonical_rows = _vnf_eot_terminal_store_rows()
             for scr in per_screen:
                 if scr.get("_tag", "") == "echo_terminal_live":
@@ -927,10 +928,7 @@ init -989 python:
                     btn["_story_entry"] = True
                     options.append(btn)
                 scr["buttons"] = options
-                ## The passive live screen owns the scrollback and supplies
-                ## overlay_texts. The choice screen draws the same rows again under
-                ## its buttons; retaining both produces duplicate agent narration.
-                scr["texts"] = []
+                _choice_scr = scr
 
             ## Layering handoff (screens.rpy 469b561, 2026-08-20): while the
             ## choice modal is up, echo_terminal_live deliberately renders NO row
@@ -944,7 +942,19 @@ init -989 python:
             ## Adopt the modal's rows (same rows, per the screen comment) into the
             ## live entry so the overlay contributor and its content stay
             ## continuous across the choice.
-            if (_live_scr is not None and not _live_scr.get("texts")
+            if _choice_scr is not None:
+                _rows = _canonical_rows or _vnf_eot_terminal_stable_rows(
+                    _choice_scr.get("texts") or [])
+                if _live_scr is None:
+                    ## Nothing else shows the question: it stays with its answers.
+                    _vnf_eot_set_terminal_rows(_choice_scr, _rows)
+                else:
+                    if not _live_scr.get("texts") and _rows:
+                        _vnf_eot_set_terminal_rows(_live_scr, _rows)
+                    ## The live screen owns the scrollback; keeping the choice
+                    ## screen's copy too would tell every row twice.
+                    _choice_scr["texts"] = []
+            elif (_live_scr is not None and not _live_scr.get("texts")
                     and _canonical_rows):
                 _vnf_eot_set_terminal_rows(_live_scr, _canonical_rows)
             return per_screen

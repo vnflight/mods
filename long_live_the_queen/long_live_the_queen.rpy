@@ -784,6 +784,8 @@ init -989 python:
             return inventory, stats
 
         def _vnf_lltq_progress():
+            if getattr(renpy.store, "main_menu", False):
+                return {"phase": "title"}  # No run: the store holds the last one's values.
             stats = _vnf_lltq_state_stats()
             return {
                 "phase": "week_{}".format(stats.get("week") or "?"),

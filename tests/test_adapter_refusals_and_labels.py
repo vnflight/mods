@@ -304,7 +304,7 @@ def test_echoes_reorders_widget_metadata_before_shim_deduplication():
 
 
 SHOP = {'_vnf_roadwarden_shop_transform', '_vnf_roadwarden_inventory_catalog',
-        '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_offer_lines'}
+        '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_row_prices', '_vnf_roadwarden_shop_offer_lines'}
 
 
 def shop(texts, buttons, **screen):

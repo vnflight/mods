@@ -13,6 +13,7 @@ def _function(name, next_marker):
     return textwrap.dedent(SOURCE[start:end])
 
 
+SET_ROWS = _function("_vnf_eot_set_terminal_rows", "\n        def _vnf_eot_terminal_choice_scrape(")
 SCRAPE = _function("_vnf_eot_terminal_choice_scrape",
                    "\n        _vnf_add_screen_transform(_vnf_eot_terminal_choice_scrape")
 ACTIONS = _function("_vnf_eot_terminal_choice_actions",
@@ -23,7 +24,9 @@ RUN = "Run protocol review. (15 minutes)"
 
 class TerminalDisabledRowTests(unittest.TestCase):
     def namespace(self):
-        namespace = {"_vnf_eot_terminal_store_rows": lambda: None}
+        namespace = {"_vnf_eot_terminal_store_rows": lambda: None,
+                     "_vnf_eot_terminal_stable_rows": list}
+        exec(SET_ROWS, namespace)
         exec(SCRAPE, namespace)
         exec(ACTIONS, namespace)
         return namespace

@@ -2057,6 +2057,39 @@ init -989 python:
             return _VNF_NATIVE_DICT_TYPE(
                 (id(b), texts[0]) for buttons, texts in rows for b in buttons if texts)
 
+        def _vnf_roadwarden_shop_row_prices(scr):
+            """{id(button): price}: the one number drawn closest to one offer.
+
+            The ingredient shop draws an offer's price beside its button. A
+            number equally close to two offers, or two numbers equally close
+            to one, belongs to neither for certain.
+            """
+            def shared(a, b):
+                depth = 0
+                while depth < min(len(a), len(b)) and a[depth] == b[depth]:
+                    depth += 1
+                return depth
+            offers = [(b, tuple(b.get("_path") or ())) for b in scr.get("buttons", [])
+                      if b.get("label", "").startswith("Buy")]
+            found = _VNF_NATIVE_DICT_TYPE()
+            text_paths = scr.get("_text_paths", [])
+            for index, text in enumerate(scr.get("texts", [])):
+                path = tuple(text_paths[index]) if index < len(text_paths) else ()
+                if not path or not text.strip().isdigit():
+                    continue
+                depths = [shared(path, offer_path) for b, offer_path in offers]
+                deepest = max(depths) if len(depths) > 1 else 0
+                if deepest and depths.count(deepest) == 1:
+                    button = offers[depths.index(deepest)][0]
+                    found.setdefault(id(button), []).append((deepest, text.strip()))
+            prices = _VNF_NATIVE_DICT_TYPE()
+            for key, numbers in found.items():
+                deepest = max(depth for depth, number in numbers)
+                closest = [number for depth, number in numbers if depth == deepest]
+                if len(closest) == 1:
+                    prices[key] = closest[0]
+            return prices
+
         def _vnf_roadwarden_shop_offer_lines(rows, descs, col_major_count):
             """One "Name: description" line per offer, as the shop shows them.
 
@@ -2104,9 +2137,8 @@ init -989 python:
                     continue
                 # Product identity comes from the observed action's exact store
                 # field, not a suffix that can occur in another item's description.
-                _catalog_names = _VNF_NATIVE_DICT_TYPE(
-                    (row["var"], row["name"])
-                    for row in _vnf_roadwarden_inventory_catalog())
+                _catalog = _VNF_NATIVE_DICT_TYPE(
+                    (row["var"], row) for row in _vnf_roadwarden_inventory_catalog())
                 # Each offer is one tree row holding its name, icon,
                 # description and button (a tree probe at Howler's
                 # Dell: a service row between two item rows). Pair a button
@@ -2115,6 +2147,8 @@ init -989 python:
                 # "Pay for Food Rations: 2").
                 _rows = _vnf_roadwarden_shop_rows(scr)
                 _row_names = _vnf_roadwarden_shop_row_names(_rows)
+                _row_prices = _vnf_roadwarden_shop_row_prices(scr)
+                _unpriced = False
                 # Separate numeric-only texts (resource indicators)
                 # from descriptive texts (item name, description).
                 nums = []
@@ -2255,8 +2289,11 @@ init -989 python:
                         if _new_coins is not None and _coins is not None:
                             _bare_price = _coins - _new_coins
                         if len(_item_keys) == 1:
-                            _name = _catalog_names.get(_item_keys[0])
-                            if not _name:
+                            _row = _catalog.get(_item_keys[0])
+                            if _row:
+                                _name = _row["variants"].get(
+                                    _item_values.get(_item_keys[0]), _row["name"])
+                            else:
                                 # The exact runtime binding distinguishes offers
                                 # without guessing which description belongs to it.
                                 # Named from the binding's own key ("item_soap"
@@ -2275,7 +2312,8 @@ init -989 python:
                         # when it is more than one ("Buy Food Rations: 1"
                         # gave two).
                         _quantity = None
-                        if len(_item_keys) == 1 and _item_keys[0] in _item_values:
+                        if (len(_item_keys) == 1 and _item_keys[0] in _item_values
+                                and not (_catalog.get(_item_keys[0]) or {}).get("variants")):
                             _held = getattr(renpy.store, _item_keys[0], 0)
                             if isinstance(_held, int) and not isinstance(_held, bool):
                                 _quantity = _item_values[_item_keys[0]] - _held
@@ -2287,7 +2325,10 @@ init -989 python:
                             elif _bare_price is not None:
                                 _price = str(_bare_price)
                             else:
-                                _price = "?"
+                                _price = _row_prices.get(id(b))
+                                if _price is None:
+                                    _price = "?"
+                                    _unpriced = True
                             b["original_label"] = lbl
                             if _quantity is not None and _quantity > 1:
                                 _name = "{} (+{})".format(_name, _quantity)
@@ -2303,6 +2344,17 @@ init -989 python:
                 # A bundle's product is not guessed; its description is here.
                 scr["texts"].extend(_vnf_roadwarden_shop_offer_lines(
                     _rows, descs, _n_buy if _is_col_major else 0))
+                if _unpriced:
+                    # A number drawn for no certain offer is still shown: all
+                    # but the resources and the prices in the labels.
+                    _told = [str(_coins), str(_rations)] + [
+                        b["label"].rsplit(":", 1)[-1].split(" (")[0].strip()
+                        for b in cleaned if ":" in b.get("label", "")]
+                    for _num in _told:
+                        if _num in nums:
+                            nums.remove(_num)
+                    if nums:
+                        scr["texts"].append("Other numbers shown: " + ", ".join(nums))
             return per_screen
 
         _vnf_add_screen_transform(
@@ -2574,13 +2626,19 @@ init -989 python:
                 # listed from the store only, never written.
                 ('item_soap', 'Box of Soap', 'item', (), None, 'single', 1, False),
             )
+            variants = _VNF_NATIVE_DICT_TYPE(
+                item_magicchisel={2: "Tool of Destruction"},
+                item_shield={1: "Kite Shield", 2: "Round Shield"},
+                item_stoat={1: "Stoat (damaged)", 2: "Stoat (perfect condition)"})
             return _VNF_NATIVE_LIST_TYPE(_VNF_NATIVE_DICT_TYPE(
                 var=var, name=name, type=kind, selectors=selectors, category=category,
                 quantity=quantity, maximum=maximum, writable=writable,
                 # Logs omit Teeth Set; the local audit confirms its icon is
                 # disabled. Scholar ingredients are grouped, not separate icons.
                 observed=(var != "item_teethset"),
-                hidden_for_class=("scholar" if var in ("item_cavemushroom", "item_snakebait") else None))
+                hidden_for_class=("scholar" if var in ("item_cavemushroom", "item_snakebait") else None),
+                # Values that say which one it is, not how many.
+                variants=variants.get(var) or _VNF_NATIVE_DICT_TYPE())
                 for var, name, kind, selectors, category, quantity, maximum, writable in rows)
 
         def _vnf_roadwarden_inventory_selector_tables():
@@ -2624,6 +2682,11 @@ init -989 python:
                 for b in buttons:
                     for a in b.get("action_strs", []):
                         if "item_detailedmenu" in a:
+                            _is_inv = True
+                            break
+                        # An item's page may hold only the way back to the
+                        # list: during a scan that page is the inventory too.
+                        if _vnf_inv_scan_active[0] and "field=inventoryscreenmode " in a:
                             _is_inv = True
                             break
                     if _is_inv:
@@ -3741,7 +3804,16 @@ init -989 python:
                                 " reveal/hide class-specific"
                                 " choices, then re-read")
                         elif _at_val in _ROADWARDEN_AT_RESET_VALUES:
-                            a["hidden"] = True
+                            if (not _vnf_roadwarden_merge_class_toggles_enabled()
+                                    and getattr(store, "at", 0) in _class_vals):
+                                # The reader turned the ability on with this
+                                # button, and only it turns it off again.
+                                a["promoted"] = True
+                                a["annotation"] = (
+                                    "class ability is on — click to hide"
+                                    " class-specific choices, then re-read")
+                            else:
+                                a["hidden"] = True
                         break
             return actions
 
@@ -3903,14 +3975,24 @@ init -989 python:
             shared["class_action_vals"] = class_action_vals
 
             # Evaluate each condition with each toggle value.
+            had_at = hasattr(store, "at")
             old_at = getattr(store, "at", 0)
             # A native click leaves an already satisfied condition alone.
             # Never add a locked class to the available toggles.
             if old_at not in _ROADWARDEN_CLASS_ACTIONS or old_at in class_action_vals:
                 toggles = [old_at] + [v for v in toggles if v != old_at]
             merge_class_toggles = _vnf_roadwarden_merge_class_toggles_enabled()
+            # Only rows the menu lists: a condition can call game code, and a
+            # row the game left out needs no answer.
+            listed = set(value_map.values())
+            for c in choices:
+                _native_value = c.get("_choice_value") if c.get("disabled") else None
+                if type(_native_value) is type(0) or type(_native_value) is type(1 << 64):
+                    listed.add(_native_value)
             reachable = {}
             for ast_idx, cond_str in kwargs_by_ast.items():
+                if ast_idx not in listed:
+                    continue
                 for toggle_val in toggles:
                     try:
                         store.at = toggle_val
@@ -3918,7 +4000,10 @@ init -989 python:
                     except Exception:
                         result = False
                     finally:
-                        store.at = old_at
+                        if had_at:
+                            store.at = old_at
+                        else:
+                            del store.at
                     if result:
                         reachable[ast_idx] = toggle_val
                         break
@@ -4396,13 +4481,7 @@ init -989 python:
                     continue
                 if row["quantity"] == "enum" and value > row["maximum"]:
                     continue
-                name = row["name"]
-                if row["var"] == "item_magicchisel" and value == 2:
-                    name = "Tool of Destruction"
-                elif row["var"] == "item_shield":
-                    name = "Kite Shield" if value == 1 else "Round Shield"
-                elif row["var"] == "item_stoat":
-                    name = "Stoat (damaged)" if value == 1 else "Stoat (perfect condition)"
+                name = row["variants"].get(int(value), row["name"])
                 item = _VNF_NATIVE_DICT_TYPE(name=name, type=row["type"])
                 if row["quantity"] != "presence":
                     item["quantity"] = int(value) if row["quantity"] == "count" else 1

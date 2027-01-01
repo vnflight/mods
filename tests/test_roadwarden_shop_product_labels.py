@@ -10,7 +10,7 @@ from test_roadwarden_shim_api import module, SOURCE
 
 def shop(texts, buttons):
     names = {'_vnf_roadwarden_shop_transform', '_vnf_roadwarden_inventory_catalog',
-             '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_offer_lines',
+             '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_row_prices', '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_offer_lines',
              '_vnf_rw_unavailable_note'}
     nodes = [n for n in module().body if isinstance(n, ast.FunctionDef) and n.name in names]
     ns = dict(renpy=NS(store=NS(coins=5, item_rations=2)),
@@ -145,7 +145,7 @@ def _row_shop(order):
 
 def shop_with_paths(texts, text_paths, buttons):
     names = {'_vnf_roadwarden_shop_transform', '_vnf_roadwarden_inventory_catalog',
-             '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_offer_lines',
+             '_vnf_roadwarden_shop_row_names', '_vnf_roadwarden_shop_row_prices', '_vnf_roadwarden_shop_rows', '_vnf_roadwarden_shop_offer_lines',
              '_vnf_rw_unavailable_note'}
     nodes = [n for n in module().body if isinstance(n, ast.FunctionDef) and n.name in names]
     ns = dict(renpy=NS(store=NS(coins=5, item_rations=2, item_laces=0)),
@@ -205,3 +205,35 @@ def test_unavailable_offer_needs_evidence_for_a_price_warning(price):
     offer, = result['buttons']
     assert offer['label'] == 'Buy Lamp: ' + price + ' (unavailable)'
     assert offer['is_disabled'] is True
+
+
+@pytest.mark.parametrize('field,value,label', [
+    ('item_shield', 1, 'Kite Shield'), ('item_shield', 2, 'Round Shield'),
+    ('item_magicchisel', 1, 'Magic Chisel'), ('item_magicchisel', 2, 'Tool of Destruction'),
+    ('item_stoat', 2, 'Stoat (perfect condition)'), ('item_rations', 4, 'Food Rations (+2)'),
+])
+def test_a_value_that_names_the_item_is_not_a_quantity(field, value, label):
+    row = shop(['An item', 'Description.'], [dict(label='Buy: 2', actions=['SetField'], action_strs=[
+        'SetField field={} value={}'.format(field, value), 'SetField field=coins value=3'])])['buttons'][0]
+    assert row['label'] == 'Buy {}: 2'.format(label)
+
+
+def _ingredients(price_paths):
+    texts = ['An Ingredient', 'Mint', 'Dill', 'Useful for...', 'Tea.', 'Soup.', '7', '2']
+    paths = [(0, col, row) for col in range(2) for row in range(3)] + price_paths
+    return shop_with_paths(texts, paths, [
+        dict(_path=(0, 2, 0, 1), label='Buy', actions=['NullAction'], action_strs=['NullAction']),
+        dict(_path=(0, 2, 1, 1), label='Buy', actions=['SetField'],
+             action_strs=['SetField field=item_dill value=1', 'SetField field=coins value=3'])])
+
+
+def test_an_unavailable_ingredient_keeps_the_price_drawn_beside_it():
+    result = _ingredients([(0, 2, 0, 0), (0, 2, 1, 0)])
+    assert [b['label'] for b in result['buttons']] == ['Buy Mint: 7 (too expensive)', 'Buy dill: 2']
+    assert result['texts'][1:] == ['Mint: Tea.', 'Dill: Soup.']
+
+
+def test_a_price_of_no_certain_offer_is_still_shown():
+    result = _ingredients([(0, 3, 0), (0, 3, 1)])
+    assert [b['label'] for b in result['buttons']] == ['Buy Mint: ? (unavailable)', 'Buy dill: 2']
+    assert result['texts'][1:] == ['Mint: Tea.', 'Dill: Soup.', 'Other numbers shown: 7']
