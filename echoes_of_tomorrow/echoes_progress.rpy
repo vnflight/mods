@@ -38,8 +38,7 @@ init -989 python:
         _g["act1_show_marcus"] = {
             "label": "Showed Marcus the Signal",
             "phase": "act1",
-            "check": lambda: getattr(renpy.store, "marcus_relationship", 0) > 0
-                             and not getattr(renpy.store, "investigated_privately", False),
+            "check": lambda: getattr(renpy.store, "marcus_knows_first_signal", False) is True,
         }
 
         _g["act1_investigate_alone"] = {
@@ -131,17 +130,17 @@ init -989 python:
         }
 
         _g["storm_climax"] = {
-            "label": "Storm Climax",
+            "label": "Storm at Full Strength",
             "phase": "act2",
             "check": lambda: getattr(renpy.store, "storm_intensity", 0) >= 3
                              or getattr(renpy.store, "time_remaining", 6) <= 0,
         }
 
-        _g["marcus_confrontation"] = {
+        # Reached by its label alone: Marcus can learn of the access, and the
+        # storm can rise, without this scene.
+        _g["act2_marcus_confrontation"] = {
             "label": "Confrontation with Marcus",
             "phase": "act2",
-            "check": lambda: getattr(renpy.store, "marcus_knows_access", False) is True
-                             and getattr(renpy.store, "storm_intensity", 0) >= 2,
         }
 
         # -------------------------------------------------------------------------
@@ -151,8 +150,8 @@ init -989 python:
         _g["act3_start"] = {
             "label": "Act 3 — The Choice",
             "phase": "act3",
-            "check": lambda: getattr(renpy.store, "time_remaining", 6) <= 0
-                             or getattr(renpy.store, "storm_intensity", 0) >= 3,
+            # The storm peaks an hour before this: the hub is still open then.
+            "check": lambda: getattr(renpy.store, "time_remaining", 6) <= 0,
         }
 
         _g["aria_warned"] = {

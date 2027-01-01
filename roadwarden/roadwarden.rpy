@@ -1160,7 +1160,8 @@ init -989 python:
                                 _reachable_ids.add(_raw)
                                 break
                     for _mid, _mname in _VNF_ROADWARDEN_MAP_NAMES.items():
-                        if _mid == _cur_area or _mid in _reachable_ids:
+                        # An area variant ("..._night") has its place's name.
+                        if _mid == _cur_area or _mname == _cur_name or _mid in _reachable_ids:
                             continue
                         _vpfx = _VNF_ROADWARDEN_VARPREFIX.get(_mid, _mid)
                         _unlocked = getattr(
@@ -1383,19 +1384,22 @@ init -989 python:
                                 [_hov] if _hov else [])
                             for _ha in _hov_list:
                                 _tt = _tip_text(getattr(_ha, "value", u""))
-                                for _mid, _mname in _VNF_ROADWARDEN_MAP_NAMES.items():
-                                    if _tip_text(_mname) in _tt:
-                                        _view_coords[_mid] = (
-                                            _f.x + _f.w // 2,
-                                            _f.y + _f.h // 2)
-                                        break
+                                # The marker's own name comes first; its
+                                # description may mention other places.
+                                _named = [(_tt.find(_tip_text(_mname)), -len(_mname), _mid)
+                                    for _mid, _mname in _VNF_ROADWARDEN_MAP_NAMES.items()
+                                    if _tip_text(_mname) in _tt]
+                                if _named:
+                                    _view_coords[min(_named)[2]] = (
+                                        _f.x + _f.w // 2,
+                                        _f.y + _f.h // 2)
                                 break  # only check first hovered action
                         except Exception:
                             continue
                     _visited = []
                     _undiscovered = 0
                     for _mid, _mname in _VNF_ROADWARDEN_MAP_NAMES.items():
-                        if _mid == _cur_area:
+                        if _mid == _cur_area or _mname == _cur_name:
                             continue
                         _vpfx = _VNF_ROADWARDEN_VARPREFIX.get(_mid, _mid)
                         _vft = getattr(

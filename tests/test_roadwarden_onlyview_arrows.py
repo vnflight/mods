@@ -22,8 +22,8 @@ def marker(xy, tooltip):
     return NS(x=xy[0] - 30, y=xy[1] - 30, w=60, h=60, widget=widget)
 
 
-def visited(focus):
-    store = NS(pc_area='mossy', timescreen=1)
+def visited(focus, area='mossy'):
+    store = NS(pc_area=area, timescreen=1)
     for name in NAMES:
         setattr(store, name + '_firsttime', 1)
         setattr(store, name + '_unlocked', True)
@@ -32,7 +32,7 @@ def visited(focus):
         renpy=NS(store=store, display=NS(focus=NS(focus_list=focus))),
         _VNF_ROADWARDEN_MAP_NAMES=NAMES, _VNF_ROADWARDEN_VARPREFIX={},
         _VNF_ROADWARDEN_ALWAYS_VISITED=set(), _VNF_RW_PLACE_MARKER_XY={},
-        _vnf_rw_area_display=NAMES.get, _vnf_get_focus_screen_name=lambda f: 'map_onlyview',
+        _vnf_rw_area_display=lambda area: NAMES.get(area.split('_')[0]), _vnf_get_focus_screen_name=lambda f: 'map_onlyview',
         _vnf_is_sequence=lambda v: isinstance(v, (list, tuple)),
         _vnf_get_location_facilities=lambda place: [],
         _vnf_rw_daylight_left=lambda: None,
@@ -49,6 +49,20 @@ def test_curly_apostrophe_place_gets_an_arrow_on_the_read_only_map():
         marker((500, 200), u'The Eastern Fork\nA meeting of three roads.'),
     ]
     assert visited(focus) == sorted([u"- → Brann's Camp", u'- ↑ The Eastern Fork'])
+
+
+def test_a_marker_whose_description_mentions_another_place_keeps_its_own_arrow():
+    camp = marker((700, 500), u'Brann’s Camp\nA fort of the guard.')
+    fork = marker((500, 200), u'The Eastern Fork\nThe road to Brann’s Camp starts here.')
+    here = marker((500, 500), u'Mossy Hamlet\nYou’re currently here.')
+    for focus in ([here, camp, fork], [here, fork, camp]):
+        assert visited(focus) == sorted([u"- → Brann's Camp", u'- ↑ The Eastern Fork'])
+
+
+def test_the_place_you_stand_in_is_not_listed_under_an_area_variant():
+    here = marker((500, 500), u'Mossy Hamlet\nYou’re currently here.')
+    rows = visited([here], area='mossy_night')
+    assert len(rows) == 2 and not any('Mossy Hamlet' in row for row in rows)
 
 
 def test_one_unreadable_marker_does_not_cost_later_markers_their_arrow():
