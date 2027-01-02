@@ -218,8 +218,8 @@ def test_a_value_that_names_the_item_is_not_a_quantity(field, value, label):
     assert row['label'] == 'Buy {}: 2'.format(label)
 
 
-def _ingredients(price_paths):
-    texts = ['An Ingredient', 'Mint', 'Dill', 'Useful for...', 'Tea.', 'Soup.', '7', '2']
+def _ingredients(price_paths, mint='7'):
+    texts = ['An Ingredient', 'Mint', 'Dill', 'Useful for...', 'Tea.', 'Soup.', mint, '2']
     paths = [(0, col, row) for col in range(2) for row in range(3)] + price_paths
     return shop_with_paths(texts, paths, [
         dict(_path=(0, 2, 0, 1), label='Buy', actions=['NullAction'], action_strs=['NullAction']),
@@ -233,7 +233,27 @@ def test_an_unavailable_ingredient_keeps_the_price_drawn_beside_it():
     assert result['texts'][1:] == ['Mint: Tea.', 'Dill: Soup.']
 
 
-def test_a_price_of_no_certain_offer_is_still_shown():
-    result = _ingredients([(0, 3, 0), (0, 3, 1)])
+@pytest.mark.parametrize('mint', ['7', '5', '2'])  # 5 and 2 are also the coins and the rations.
+def test_a_price_of_no_certain_offer_is_still_shown(mint):
+    result = _ingredients([(0, 3, 0), (0, 3, 1)], mint)
     assert [b['label'] for b in result['buttons']] == ['Buy Mint: ? (unavailable)', 'Buy dill: 2']
-    assert result['texts'][1:] == ['Mint: Tea.', 'Dill: Soup.', 'Other numbers shown: 7']
+    assert result['texts'][1:] == ['Mint: Tea.', 'Dill: Soup.', 'Other numbers shown: ' + mint]
+
+
+@pytest.mark.parametrize('drawn,inline,shown', [
+    (['5'], False, '5'),            # Equal to the coins, which are not drawn.
+    (['5', '2', '5'], False, '5'),  # Both counts are drawn beside it.
+    (['5', '2', '7'], False, '7'),
+    (['3'], True, '3'),             # Equal to the price written in "Buy: 3".
+    (['5', '2'], False, '5, 2'),    # The counts, or a price: not certain.
+])
+def test_an_unmatched_price_equal_to_a_known_number_is_still_shown(drawn, inline, shown):
+    buttons = [dict(_path=(0, 2, 0, 1), label='Buy', actions=['NullAction'], action_strs=['NullAction'])]
+    if inline:
+        buttons.append(dict(_path=(0, 2, 1, 1), label='Buy: 3', actions=['SetField'],
+                            action_strs=['SetField field=item_dill value=1', 'SetField field=coins value=2']))
+    texts = ['Mint', 'Tea.', 'Dill', 'Soup.'][:2 * len(buttons)]
+    paths = [(0, 0, row) for row in range(len(texts))] + [(0, 3, row) for row in range(len(drawn))]
+    result = shop_with_paths(texts + drawn, paths, buttons)
+    assert result['buttons'][0]['label'] == 'Buy Mint: ? (unavailable)'
+    assert result['texts'][-1] == 'Other numbers shown: ' + shown

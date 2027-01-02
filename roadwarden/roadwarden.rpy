@@ -2346,13 +2346,23 @@ init -989 python:
                     _rows, descs, _n_buy if _is_col_major else 0))
                 if _unpriced:
                     # A number drawn for no certain offer is still shown: all
-                    # but the resources and the prices in the labels.
-                    _told = [str(_coins), str(_rations)] + [
-                        b["label"].rsplit(":", 1)[-1].split(" (")[0].strip()
-                        for b in cleaned if ":" in b.get("label", "")]
-                    for _num in _told:
-                        if _num in nums:
+                    # but the prices that the labels took from these numbers and
+                    # the resources, where the shop draws both of them. A price
+                    # written in a button ("Buy: 2") was never among them. One
+                    # number stays for each offer whose price is not known.
+                    _open = len([b for b in cleaned
+                                 if b.get("label", "").rsplit(":", 1)[-1].split(" (")[0].strip() == "?"])
+                    for b in cleaned:
+                        _num = b.get("label", "").rsplit(":", 1)[-1].split(" (")[0].strip()
+                        if (":" not in b.get("original_label", ":") and _num in nums
+                                and len(nums) > _open):
                             nums.remove(_num)
+                    _rest = list(nums)
+                    for _num in (str(_coins), str(_rations)):
+                        if _num in _rest:
+                            _rest.remove(_num)
+                    if len(nums) - 2 == len(_rest) >= _open:
+                        nums = _rest
                     if nums:
                         scr["texts"].append("Other numbers shown: " + ", ".join(nums))
             return per_screen
